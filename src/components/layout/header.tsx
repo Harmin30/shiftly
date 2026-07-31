@@ -1,0 +1,50 @@
+"use client";
+
+import type { HTMLAttributes } from "react";
+import { Clock } from "lucide-react";
+import { useAppShell } from "./app-shell-provider";
+import { GlobalSearch } from "./global-search";
+import { NotificationButton } from "./notification-button";
+import { cn } from "@/lib/utils";
+
+export type HeaderProps = HTMLAttributes<HTMLElement>;
+
+export function Header({ className, ...props }: HeaderProps) {
+  const { isCollapsed } = useAppShell();
+
+  return (
+    <header
+      className={cn(
+        "sticky top-0 z-20 flex h-16 w-full items-center justify-between border-b border-border/40 bg-background/95 backdrop-blur px-4 sm:px-6 transition-all duration-300",
+        isCollapsed ? "md:pl-[88px]" : "md:pl-[296px]",
+        className
+      )}
+      {...props}
+    >
+      {/* Left Toolbar / Mobile Brand */}
+      <div className="flex items-center gap-2.5">
+        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
+          <Clock className="h-4.5 w-4.5" />
+        </div>
+        <div className="flex items-baseline gap-1.5">
+          <span className="font-extrabold text-lg tracking-tight text-foreground">
+            Shiftly
+          </span>
+          <span className="text-[10px] font-bold font-mono text-muted-foreground uppercase tracking-wider">
+            v2.0
+          </span>
+        </div>
+      </div>
+
+      {/* Center Search (Desktop) */}
+      <div className="hidden sm:flex flex-1 max-w-md mx-6">
+        <GlobalSearch placeholder="Search shifts, hospitals, notes..." />
+      </div>
+
+      {/* Right Tools */}
+      <div className="flex items-center gap-2">
+        <NotificationButton />
+      </div>
+    </header>
+  );
+}
