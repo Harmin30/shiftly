@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, Calendar, Award, Zap, Timer, Clock, CalendarCheck, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Award, Zap, Timer, Clock, RotateCcw } from "lucide-react";
 import type { MonthlyStats } from "../utils/activity-utils";
 import { Button } from "@/components/ui/button";
 
@@ -181,8 +181,8 @@ export function MonthlyStatisticsCard({
         </div>
       </div>
 
-      {/* Grid of Metrics (Value-First Typography Hierarchy) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+      {/* Grid of Metrics: Worked Hours, Avg Shift, Longest Shift, Overtime */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {/* 1. Worked Hours */}
         <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-0.5 hover:border-border/70 transition-all">
           <span className="text-xl font-black font-mono tracking-tight text-foreground block">
@@ -193,27 +193,7 @@ export function MonthlyStatisticsCard({
           </span>
         </div>
 
-        {/* 2. Working Days */}
-        <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-0.5 hover:border-border/70 transition-all">
-          <span className="text-xl font-black font-mono tracking-tight text-foreground block">
-            {stats.workingDays} <span className="text-xs font-semibold text-muted-foreground">Days</span>
-          </span>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-            <Calendar className="h-3 w-3 text-primary" /> Working Days
-          </span>
-        </div>
-
-        {/* 3. Completed Shifts */}
-        <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-0.5 hover:border-border/70 transition-all">
-          <span className="text-xl font-black font-mono tracking-tight text-foreground block">
-            {stats.totalShifts} <span className="text-xs font-semibold text-muted-foreground">Shifts</span>
-          </span>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-            <CalendarCheck className="h-3 w-3 text-primary" /> Completed Shifts
-          </span>
-        </div>
-
-        {/* 4. Average Shift */}
+        {/* 2. Average Shift */}
         <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-0.5 hover:border-border/70 transition-all">
           <span className="text-xl font-black font-mono tracking-tight text-foreground block">
             {stats.avgShiftTime}
@@ -221,9 +201,14 @@ export function MonthlyStatisticsCard({
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
             <Timer className="h-3 w-3 text-primary" /> Average Shift
           </span>
+          {stats.totalShifts === 1 && (
+            <span className="text-[9px] font-semibold text-muted-foreground/80 block pt-0.5">
+              Based on 1 completed shift
+            </span>
+          )}
         </div>
 
-        {/* 5. Longest Shift */}
+        {/* 3. Longest Shift */}
         <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-0.5 hover:border-border/70 transition-all">
           <div className="flex items-baseline gap-1">
             <span className="text-xl font-black font-mono tracking-tight text-emerald-600 dark:text-emerald-400 block">
@@ -240,7 +225,7 @@ export function MonthlyStatisticsCard({
           </span>
         </div>
 
-        {/* 6. Overtime */}
+        {/* 4. Overtime */}
         <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-0.5 hover:border-border/70 transition-all">
           <span className="text-xl font-black font-mono tracking-tight text-amber-600 dark:text-amber-400 block">
             {stats.overtimeHours}h

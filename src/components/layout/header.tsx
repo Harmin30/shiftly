@@ -4,7 +4,8 @@ import type { HTMLAttributes } from "react";
 import { Clock } from "lucide-react";
 import { useAppShell } from "./app-shell-provider";
 import { GlobalSearch } from "./global-search";
-import { NotificationButton } from "./notification-button";
+import { UserAvatarMenu } from "./user-avatar-menu";
+import { SyncStatusBadge } from "@/components/pwa/sync-status-badge";
 import { cn } from "@/lib/utils";
 
 export type HeaderProps = HTMLAttributes<HTMLElement>;
@@ -16,7 +17,7 @@ export function Header({ className, ...props }: HeaderProps) {
     <header
       className={cn(
         "sticky top-0 z-20 flex h-16 w-full items-center justify-between border-b border-border/40 bg-background/95 backdrop-blur px-4 sm:px-6 transition-all duration-300",
-        isCollapsed ? "md:pl-[88px]" : "md:pl-[296px]",
+        isCollapsed ? "md:pl-[72px]" : "md:pl-[280px]",
         className
       )}
       {...props}
@@ -41,9 +42,10 @@ export function Header({ className, ...props }: HeaderProps) {
         <GlobalSearch placeholder="Search shifts, hospitals, notes..." />
       </div>
 
-      {/* Right Tools */}
-      <div className="flex items-center gap-2">
-        <NotificationButton />
+      {/* Right Tools (Sync status badge + user avatar) */}
+      <div className="flex items-center gap-3">
+        <SyncStatusBadge />
+        <UserAvatarMenu />
       </div>
     </header>
   );

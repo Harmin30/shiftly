@@ -5,6 +5,7 @@ import type { LeaveEntry, LeaveType } from "@/lib/store/types";
 import { Calendar, Palmtree, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Portal } from "@/components/ui/portal";
 
 export interface LeaveDialogProps {
   isOpen: boolean;
@@ -68,7 +69,8 @@ export function LeaveDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in-0">
+    <Portal>
+      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in-0">
       <div className="w-full max-w-md bg-card rounded-t-3xl sm:rounded-3xl border border-border p-6 space-y-5 shadow-2xl animate-in slide-in-from-bottom-10">
         {/* Header */}
         <div className="flex items-start justify-between">
@@ -120,8 +122,8 @@ export function LeaveDialog({
                 onClick={() => setLeaveType("full")}
                 className={`py-3 px-4 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                   leaveType === "full"
-                    ? "bg-purple-500/15 border-purple-500/50 text-purple-700 dark:text-purple-300 shadow-2xs"
-                    : "bg-background border-border text-muted-foreground hover:bg-muted/40"
+                    ? "bg-purple-600 border-purple-600 text-white shadow-sm"
+                    : "bg-muted/40 border-border text-foreground/80 hover:bg-muted hover:text-foreground font-bold"
                 }`}
               >
                 <span>Full Day (1.0)</span>
@@ -131,8 +133,8 @@ export function LeaveDialog({
                 onClick={() => setLeaveType("half")}
                 className={`py-3 px-4 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                   leaveType === "half"
-                    ? "bg-purple-500/15 border-purple-500/50 text-purple-700 dark:text-purple-300 shadow-2xs"
-                    : "bg-background border-border text-muted-foreground hover:bg-muted/40"
+                    ? "bg-purple-600 border-purple-600 text-white shadow-sm"
+                    : "bg-muted/40 border-border text-foreground/80 hover:bg-muted hover:text-foreground font-bold"
                 }`}
               >
                 <span>Half Day (0.5)</span>
@@ -174,5 +176,6 @@ export function LeaveDialog({
         </form>
       </div>
     </div>
+    </Portal>
   );
 }

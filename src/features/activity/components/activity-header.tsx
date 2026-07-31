@@ -7,17 +7,22 @@ import type { TimeRange } from "../utils/activity-utils";
 export interface ActivityHeaderProps {
   timeRange: TimeRange;
   onTimeRangeChange: (range: TimeRange) => void;
+  targetMonthDate?: Date;
 }
 
-export function ActivityHeader({ timeRange, onTimeRangeChange }: ActivityHeaderProps) {
+export function ActivityHeader({ timeRange, onTimeRangeChange, targetMonthDate }: ActivityHeaderProps) {
+  const monthLabel = targetMonthDate
+    ? targetMonthDate.toLocaleString("default", { month: "long", year: "numeric" })
+    : "Current Month";
+
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-border/40">
       <div>
         <Heading variant="h2" className="text-2xl font-black tracking-tight text-foreground">
           Activity
         </Heading>
-        <Text variant="body" muted className="text-xs">
-          Hours, shifts and activity
+        <Text variant="body" className="text-xs font-bold text-primary">
+          Showing {monthLabel}
         </Text>
       </div>
 

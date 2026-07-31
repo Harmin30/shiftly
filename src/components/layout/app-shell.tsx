@@ -30,7 +30,7 @@ function AppShellInner({ children, className, ...props }: AppShellInnerProps) {
       >
         <PageContainer>{children}</PageContainer>
       </main>
-      <Footer className={cn("transition-all duration-300 hidden md:block", isCollapsed ? "md:pl-[88px]" : "md:pl-[296px]")} />
+      <Footer className={cn("transition-all duration-300 hidden md:block", isCollapsed ? "md:pl-[72px]" : "md:pl-[280px]")} />
       <BottomNav />
     </div>
   );

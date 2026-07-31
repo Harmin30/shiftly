@@ -23,10 +23,12 @@ import {
   GripVertical,
   X,
 } from "lucide-react";
+import { PWAStatusCard } from "@/components/pwa/pwa-status-card";
 
 export default function ProfilePage() {
   const { data, updatePreferences } = useWorkJournalStore();
   const { toast } = useToast();
+
   const [userName, setUserName] = useState(data.preferences?.userName || "");
   const [hospital, setHospital] = useState(data.preferences?.preferredHospital || "");
   const [departments, setDepartments] = useState<DepartmentItem[]>(() =>
@@ -128,11 +130,12 @@ export default function ProfilePage() {
     <AppShell>
       <PageHeader
         title="Doctor Profile"
-        description="One-time profile details saved directly in Neon PostgreSQL."
+        description="Set your hospital and departments once. They auto-fill for every shift."
       />
 
       <ContentArea>
-        <div className="max-w-md md:max-w-2xl mx-auto space-y-6 pb-20">
+        <div className="max-w-md md:max-w-2xl mx-auto space-y-6 pb-24">
+          {/* Profile Form Card */}
           <Card className="rounded-3xl border border-border/60 shadow-sm">
             <CardHeader className="pb-4">
               <div className="flex items-center justify-between">
@@ -339,6 +342,9 @@ export default function ProfilePage() {
               </form>
             </CardContent>
           </Card>
+
+          {/* PWA & Storage System Diagnostics Card */}
+          <PWAStatusCard />
         </div>
       </ContentArea>
 

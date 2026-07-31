@@ -3,8 +3,7 @@
 import type { PersonalShift, ShiftMood } from "@/lib/store/types";
 import { Building2, Stethoscope, Clock, Smile, Meh, Frown, FileText } from "lucide-react";
 import { StatusBadge, type StatusBadgeProps } from "@/features/home/components";
-import { calculateWorkedDurationString } from "@/features/home/utils/time-utils";
-import { getDepartmentPills } from "@/features/activity/utils/activity-utils";
+import { computeShiftAnalytics, getDepartmentTimeline } from "@/features/activity/utils/activity-utils";
 
 export interface ShiftHistoryCardProps {
   shift: PersonalShift;
@@ -42,6 +41,7 @@ function getMoodLabel(mood?: ShiftMood) {
 }
 
 export function ShiftHistoryCard({ shift, onClick }: ShiftHistoryCardProps) {
+  const analytics = computeShiftAnalytics(shift);
   const dateObj = new Date(shift.date + "T00:00:00");
   const formattedDate = isNaN(dateObj.getTime())
     ? shift.date
@@ -51,16 +51,11 @@ export function ShiftHistoryCard({ shift, onClick }: ShiftHistoryCardProps) {
         month: "short",
       }).format(dateObj);
 
-  const workedDuration = shift.actualStart
-    ? calculateWorkedDurationString(shift.actualStart, shift.actualEnd, shift.breakMinutes || 0)
-    : "8h";
+  const workedDuration = analytics.workedTimeFormatted;
+  const timingsDisplay = analytics.timingsDisplay;
 
-  const timingsDisplay = shift.actualStart && shift.actualEnd
-    ? `${shift.actualStart} → ${shift.actualEnd}`
-    : `${shift.scheduledStart} → ${shift.scheduledEnd}`;
-
-  const deptPills = getDepartmentPills(shift);
-  const isMultiSegment = deptPills.length > 1;
+  const timeline = getDepartmentTimeline(shift);
+  const isMultiSegment = timeline.length > 1;
 
   return (
     <button
@@ -88,7 +83,7 @@ export function ShiftHistoryCard({ shift, onClick }: ShiftHistoryCardProps) {
         <span>{timingsDisplay}</span>
       </div>
 
-      {/* Location: Hospital & Department Pills or Single Department */}
+      {/* Location: Hospital & Department Timeline */}
       <div className="space-y-1.5">
         <div className="flex items-center gap-1 text-xs text-muted-foreground font-semibold">
           <Building2 className="h-3.5 w-3.5 text-primary shrink-0" />
@@ -96,16 +91,24 @@ export function ShiftHistoryCard({ shift, onClick }: ShiftHistoryCardProps) {
         </div>
 
         {isMultiSegment ? (
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            {deptPills.map((pill, idx) => (
-              <div key={pill.department} className="flex items-center gap-1.5">
-                {idx > 0 && <span className="text-muted-foreground/60 text-[11px]">→</span>}
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-primary/10 text-primary border border-primary/20 inline-flex items-center gap-1">
-                  <span>{pill.department}</span>
-                  <span className="text-[10px] font-mono text-primary/80">({pill.hoursLabel})</span>
-                </span>
-              </div>
-            ))}
+          <div className="space-y-1.5 pt-1 border-t border-border/30">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+              Department Timeline
+            </span>
+            <div className="space-y-1.5 pl-1 border-l-2 border-primary/30">
+              {timeline.map((item) => (
+                <div key={item.id} className="flex items-center justify-between text-xs pl-2">
+                  <div className="flex items-center gap-1.5">
+                    <Stethoscope className="h-3 w-3 text-primary shrink-0" />
+                    <span className="font-bold text-foreground">{item.department}</span>
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px] font-mono">
+                    <span className="text-muted-foreground">{item.startTime} - {item.endTime}</span>
+                    <span className="font-extrabold text-primary">({item.formattedDuration})</span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="flex items-center gap-1 text-xs text-muted-foreground font-semibold">

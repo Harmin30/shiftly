@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Portal } from "@/components/ui/portal";
 import { Heading } from "@/components/typography/heading";
 import { Text } from "@/components/typography/text";
 import { Input } from "@/components/ui/input";
@@ -234,7 +235,8 @@ export function ScheduleShiftDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in-0">
+    <Portal>
+      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in-0">
       <div className="w-full max-w-md bg-card rounded-t-3xl sm:rounded-3xl border border-border p-6 space-y-5 shadow-2xl animate-in slide-in-from-bottom-10">
         {/* Header */}
         <div className="flex items-center justify-between">
@@ -417,5 +419,6 @@ export function ScheduleShiftDialog({
         </div>
       </div>
     </div>
+    </Portal>
   );
 }
