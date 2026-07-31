@@ -1,5 +1,12 @@
+import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 
-export default function RootPage() {
-  redirect("/home");
+export default async function RootPage() {
+  const session = await auth();
+
+  if (session) {
+    redirect("/home");
+  }
+
+  redirect("/login");
 }

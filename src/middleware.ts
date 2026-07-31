@@ -1,12 +1,37 @@
 import { auth } from "@/auth";
+import { NextResponse } from "next/server";
 
-export default auth(() => {
-  // Placeholder for Phase 2 strict route protection:
-  // Protected routes: /home, /calendar, /activity, /leave, /profile
-  // If not logged in and visiting protected route, redirect to /login
-  // Strict redirects will be enabled in Phase 2 once DB adapter is connected.
+const protectedPrefixes = [
+  "/home",
+  "/calendar",
+  "/activity",
+  "/leave",
+  "/profile",
+];
+
+export default auth((req) => {
+  const isLoggedIn = !!req.auth;
+  const { pathname } = req.nextUrl;
+
+  const isProtected = protectedPrefixes.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`)
+  );
+
+  // Unauthenticated user trying to access protected route -> redirect to /login
+  if (!isLoggedIn && isProtected) {
+    return NextResponse.redirect(new URL("/login", req.nextUrl));
+  }
+
+  // Authenticated user trying to access /login -> redirect to /home
+  if (isLoggedIn && pathname === "/login") {
+    return NextResponse.redirect(new URL("/home", req.nextUrl));
+  }
+
+  return NextResponse.next();
 });
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\.png$).*)"],
+  matcher: [
+    "/((?!api|_next/static|_next/image|favicon.ico|sw.js|manifest.json|offline|icons/.*).*)",
+  ],
 };
