@@ -8,7 +8,7 @@ import { formatDoctorTitle } from "@/features/home/components/home-header";
 import { calculateWorkedDurationString } from "@/features/home/utils/time-utils";
 import { getDepartmentTimeline } from "@/features/activity/utils/activity-utils";
 import { Button } from "@/components/ui/button";
-import { Portal } from "@/components/ui/portal";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
 
 export interface ShiftDetailSheetProps {
   isOpen: boolean;
@@ -72,8 +72,6 @@ export function ShiftDetailSheet({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
 
-  if (!isOpen) return null;
-
   const dateObj = new Date(dateString + "T00:00:00");
   const formattedDate = isNaN(dateObj.getTime())
     ? dateString
@@ -100,10 +98,8 @@ export function ShiftDetailSheet({
   };
 
   return (
-    <Portal>
-      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in-0">
-        <div className="w-full max-w-md bg-card rounded-t-3xl sm:rounded-3xl border border-border p-6 space-y-5 shadow-2xl animate-in slide-in-from-bottom-10 max-h-[85vh] overflow-y-auto">
-          {/* Header */}
+    <BottomSheet isOpen={isOpen} onClose={onClose} showCloseButton={false}>
+      {/* Header */}
           <div className="flex items-start justify-between">
             <div className="space-y-0.5">
               <h3 className="text-xl font-black tracking-tight text-foreground">
@@ -418,7 +414,6 @@ export function ShiftDetailSheet({
               )}
             </div>
           ) : null}
-        </div>
 
         {/* Delete Confirmation Modal */}
         {isConfirmDeleteOpen && (
@@ -456,7 +451,6 @@ export function ShiftDetailSheet({
             </div>
           </div>
         )}
-      </div>
-    </Portal>
+    </BottomSheet>
   );
 }

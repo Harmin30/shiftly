@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useRef, type ReactNode } from "react";
 import type { PersonalShift, LeaveEntry, ShiftTemplate, WorkJournalData, ShiftMood, DepartmentSegment } from "./types";
 import { LocalStorageAdapter, DEFAULT_INITIAL_DATA } from "./storage";
 import { formatDeterministicTime, formatDeterministicDateIso, formatDeterministicDateLabel } from "@/lib/utils";
@@ -11,8 +11,11 @@ import type { UserPreferences } from "./types";
 import { normalizeDepartments } from "./types";
 import { calculateHalfwayReminderTime } from "@/lib/services/shift-reminder-service";
 
+export type SyncState = "idle" | "updating" | "syncing" | "synced" | "error" | "offline";
+
 export interface WorkJournalStoreContextType {
   data: WorkJournalData;
+  syncStatus: SyncState;
   todayShift?: PersonalShift;
   previousActiveShift?: PersonalShift;
   isHydrated: boolean;
@@ -47,6 +50,25 @@ const adapter = new LocalStorageAdapter();
 export function WorkJournalProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<WorkJournalData>(DEFAULT_INITIAL_DATA);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
+  const [syncStatus, setSyncStatus] = useState<SyncState>("updating");
+  const syncedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isInitialSyncRef = useRef<boolean>(true);
+
+  const markSynced = () => {
+    setSyncStatus("synced");
+    if (syncedTimerRef.current) clearTimeout(syncedTimerRef.current);
+    syncedTimerRef.current = setTimeout(() => {
+      setSyncStatus("idle");
+    }, 2500);
+  };
+
+  const markError = () => {
+    setSyncStatus("error");
+    if (syncedTimerRef.current) clearTimeout(syncedTimerRef.current);
+    syncedTimerRef.current = setTimeout(() => {
+      setSyncStatus("idle");
+    }, 3500);
+  };
 
   // Load persisted data after initial hydration & sync with Neon DB
   useEffect(() => {
@@ -59,15 +81,33 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     }, 0);
 
     const syncFromCloud = async () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setSyncStatus("offline");
+        return;
+      }
+      
+      setSyncStatus(isInitialSyncRef.current ? "updating" : "syncing");
+
       try {
         // Hydration Sequence: Resolve User -> Hydrate Profile/Preferences -> Hydrate Shifts -> Hydrate Leaves
-        const prefsRes = await getPreferencesAction();
-        const shiftsRes = await getShiftsAction();
-        const leavesRes = await getLeavesAction();
+        const [prefsRes, shiftsRes, leavesRes] = await Promise.all([
+          getPreferencesAction(),
+          getShiftsAction(),
+          getLeavesAction(),
+        ]);
+
+        if (!prefsRes.success || !shiftsRes.success || !leavesRes.success) {
+          if (typeof navigator !== "undefined" && !navigator.onLine) {
+            setSyncStatus("offline");
+          } else {
+            markError();
+          }
+          return;
+        }
 
         setData((prev) => {
           let updatedPrefs = prev.preferences;
-          if (prefsRes.success && prefsRes.data) {
+          if (prefsRes.data) {
             const depts = prefsRes.data.departments || prev.preferences.departments;
             updatedPrefs = {
               ...prev.preferences,
@@ -77,12 +117,12 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
           }
 
           let updatedShifts = prev.shifts;
-          if (shiftsRes.success && shiftsRes.data) {
+          if (shiftsRes.data) {
             updatedShifts = shiftsRes.data;
           }
 
           let updatedLeaves = prev.leaves;
-          if (leavesRes.success && leavesRes.data) {
+          if (leavesRes.data) {
             updatedLeaves = leavesRes.data;
           }
 
@@ -97,17 +137,36 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
             activeShiftId,
           };
         });
+
+        isInitialSyncRef.current = false;
+        markSynced();
       } catch (err) {
-        console.warn("Neon DB sync skipped (offline mode):", err);
+        console.warn("Neon DB sync failed:", err);
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          setSyncStatus("offline");
+        } else {
+          markError();
+        }
       }
     };
 
     syncFromCloud();
 
-    window.addEventListener("online", syncFromCloud);
+    const handleOnline = () => {
+      syncFromCloud();
+    };
+
+    const handleOffline = () => {
+      setSyncStatus("offline");
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("online", syncFromCloud);
+      if (syncedTimerRef.current) clearTimeout(syncedTimerRef.current);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
     };
   }, []);
 
@@ -556,6 +615,7 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     <WorkJournalStoreContext.Provider
       value={{
         data,
+        syncStatus,
         todayShift,
         previousActiveShift,
         isHydrated,

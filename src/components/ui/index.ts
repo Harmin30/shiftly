@@ -63,3 +63,4 @@ export { StatusBadge, type StatusBadgeProps, type SystemStatus } from "./status-
 export { SearchInput, type SearchInputProps } from "./search-input";
 export { StatCard, type StatCardProps, type StatCardTrend } from "./stat-card";
 export { DataTable, type DataTableProps, type DataTableColumn } from "./data-table";
+export { BottomSheet, type BottomSheetProps } from "./bottom-sheet";
