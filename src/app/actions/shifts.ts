@@ -2,16 +2,26 @@
 
 import { db } from "@/lib/db/client";
 import { shifts } from "@/lib/db/schema/shifts";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import type { PersonalShift, ShiftType, ShiftStatus, ShiftMood } from "@/lib/store/types";
+import { getOrCreateAuthUser } from "@/lib/services/user-service";
 
 /**
  * Server action to fetch shifts directly from Neon PostgreSQL
+ * strictly scoped to the authenticated user's ID.
  */
 export async function getShiftsAction(): Promise<{ success: boolean; data?: PersonalShift[]; error?: string }> {
   try {
-    const records = await db.select().from(shifts);
+    const user = await getOrCreateAuthUser();
+    if (!user) {
+      return { success: true, data: [] };
+    }
+
+    const records = await db
+      .select()
+      .from(shifts)
+      .where(eq(shifts.userId, user.id));
 
     const formattedShifts: PersonalShift[] = records.map((r) => {
       let segments = undefined;
@@ -28,6 +38,7 @@ export async function getShiftsAction(): Promise<{ success: boolean; data?: Pers
 
       return {
         id: r.id,
+        userId: user.id,
         date: r.date,
         dateLabel: r.dateLabel,
         hospital: r.hospital,
@@ -58,14 +69,21 @@ export async function getShiftsAction(): Promise<{ success: boolean; data?: Pers
 
 /**
  * Server action to save/upsert a shift into Neon PostgreSQL
+ * strictly attached to the authenticated user's ID.
  */
 export async function saveShiftAction(shift: PersonalShift): Promise<{ success: boolean; error?: string }> {
   try {
+    const user = await getOrCreateAuthUser();
+    if (!user) {
+      return { success: false, error: "Unauthorized" };
+    }
+
     const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(shift.id);
     const validId = isUUID ? shift.id : crypto.randomUUID();
 
     const payload = {
       id: validId,
+      userId: user.id,
       date: shift.date,
       dateLabel: shift.dateLabel,
       hospital: shift.hospital,
@@ -94,6 +112,7 @@ export async function saveShiftAction(shift: PersonalShift): Promise<{ success: 
       .onConflictDoUpdate({
         target: shifts.id,
         set: {
+          userId: user.id,
           hospital: payload.hospital,
           department: payload.department,
           shiftType: payload.shiftType,
@@ -130,10 +149,18 @@ export async function saveShiftAction(shift: PersonalShift): Promise<{ success: 
 
 /**
  * Server action to delete a shift from Neon PostgreSQL
+ * strictly verified against ownership (id AND userId).
  */
 export async function deleteShiftAction(shiftId: string): Promise<{ success: boolean; error?: string }> {
   try {
-    await db.delete(shifts).where(eq(shifts.id, shiftId));
+    const user = await getOrCreateAuthUser();
+    if (!user) {
+      return { success: false, error: "Unauthorized" };
+    }
+
+    await db
+      .delete(shifts)
+      .where(and(eq(shifts.id, shiftId), eq(shifts.userId, user.id)));
 
     try {
       revalidatePath("/");

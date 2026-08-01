@@ -2,19 +2,30 @@
 
 import { db } from "@/lib/db/client";
 import { leaves } from "@/lib/db/schema/leaves";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import type { LeaveEntry } from "@/lib/store/types";
+import { getOrCreateAuthUser } from "@/lib/services/user-service";
 
 /**
  * Fetch all leave entries from Neon PostgreSQL
+ * strictly scoped to the authenticated user's ID.
  */
 export async function getLeavesAction(): Promise<{ success: boolean; data?: LeaveEntry[]; error?: string }> {
   try {
-    const records = await db.select().from(leaves);
+    const user = await getOrCreateAuthUser();
+    if (!user) {
+      return { success: true, data: [] };
+    }
+
+    const records = await db
+      .select()
+      .from(leaves)
+      .where(eq(leaves.userId, user.id));
 
     const formattedLeaves: LeaveEntry[] = records.map((r) => ({
       id: r.id,
+      userId: user.id,
       startDate: r.startDate,
       endDate: r.endDate,
       leaveType: r.leaveType,
@@ -33,14 +44,21 @@ export async function getLeavesAction(): Promise<{ success: boolean; data?: Leav
 
 /**
  * Save/upsert a leave entry in Neon PostgreSQL
+ * strictly attached to the authenticated user's ID.
  */
 export async function saveLeaveAction(leave: LeaveEntry): Promise<{ success: boolean; error?: string }> {
   try {
+    const user = await getOrCreateAuthUser();
+    if (!user) {
+      return { success: false, error: "Unauthorized" };
+    }
+
     const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(leave.id);
     const validId = isUUID ? leave.id : crypto.randomUUID();
 
     const payload = {
       id: validId,
+      userId: user.id,
       startDate: leave.startDate,
       endDate: leave.endDate,
       leaveType: leave.leaveType,
@@ -57,6 +75,7 @@ export async function saveLeaveAction(leave: LeaveEntry): Promise<{ success: boo
       .onConflictDoUpdate({
         target: leaves.id,
         set: {
+          userId: user.id,
           startDate: payload.startDate,
           endDate: payload.endDate,
           leaveType: payload.leaveType,
@@ -68,8 +87,12 @@ export async function saveLeaveAction(leave: LeaveEntry): Promise<{ success: boo
         },
       });
 
-    revalidatePath("/leave");
-    revalidatePath("/journal");
+    try {
+      revalidatePath("/leave");
+      revalidatePath("/journal");
+    } catch {
+      // Ignore static generation store error in non-HTTP contexts
+    }
 
     return { success: true };
   } catch (err) {
@@ -80,13 +103,25 @@ export async function saveLeaveAction(leave: LeaveEntry): Promise<{ success: boo
 
 /**
  * Delete a leave entry from Neon PostgreSQL
+ * strictly verified against ownership (id AND userId).
  */
 export async function deleteLeaveAction(leaveId: string): Promise<{ success: boolean; error?: string }> {
   try {
-    await db.delete(leaves).where(eq(leaves.id, leaveId));
+    const user = await getOrCreateAuthUser();
+    if (!user) {
+      return { success: false, error: "Unauthorized" };
+    }
 
-    revalidatePath("/leave");
-    revalidatePath("/journal");
+    await db
+      .delete(leaves)
+      .where(and(eq(leaves.id, leaveId), eq(leaves.userId, user.id)));
+
+    try {
+      revalidatePath("/leave");
+      revalidatePath("/journal");
+    } catch {
+      // Ignore static generation store error in non-HTTP contexts
+    }
 
     return { success: true };
   } catch (err) {

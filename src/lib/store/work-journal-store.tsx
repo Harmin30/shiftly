@@ -56,63 +56,59 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
         setData(loaded);
       }
       setIsHydrated(true);
-
-      // Async sync from Neon PostgreSQL (Shifts, Leaves, Preferences)
-      Promise.all([getShiftsAction(), getLeavesAction(), getPreferencesAction()])
-        .then(([shiftsRes, leavesRes, prefsRes]) => {
-          setData((prev) => {
-            let updatedShifts = prev.shifts;
-            let updatedLeaves = prev.leaves;
-            let updatedPrefs = prev.preferences;
-
-            if (shiftsRes.success && shiftsRes.data && shiftsRes.data.length > 0) {
-              const mergedShiftsMap = new Map<string, PersonalShift>();
-              prev.shifts.forEach((s) => mergedShiftsMap.set(s.id, s));
-              shiftsRes.data.forEach((s) => {
-                const existingLocal = mergedShiftsMap.get(s.id);
-                const mergedShift: PersonalShift = {
-                  ...existingLocal,
-                  ...s,
-                  segments: s.segments && s.segments.length > 0 ? s.segments : existingLocal?.segments,
-                  reminderScheduledTime: s.reminderScheduledTime || existingLocal?.reminderScheduledTime,
-                  lastReminderAt: s.lastReminderAt || existingLocal?.lastReminderAt,
-                  lastReminderResponse: s.lastReminderResponse || existingLocal?.lastReminderResponse,
-                };
-                mergedShiftsMap.set(s.id, mergedShift);
-              });
-              updatedShifts = Array.from(mergedShiftsMap.values());
-            }
-
-            if (leavesRes.success && leavesRes.data && leavesRes.data.length > 0) {
-              const mergedLeavesMap = new Map<string, LeaveEntry>();
-              prev.leaves.forEach((l) => mergedLeavesMap.set(l.id, l));
-              leavesRes.data.forEach((l) => mergedLeavesMap.set(l.id, l));
-              updatedLeaves = Array.from(mergedLeavesMap.values());
-            }
-
-            if (prefsRes.success && prefsRes.data) {
-              const mergedDepts = prefsRes.data.departments || prev.preferences.departments;
-              updatedPrefs = {
-                ...prev.preferences,
-                ...prefsRes.data,
-                departments: normalizeDepartments(mergedDepts),
-              };
-            }
-
-            return {
-              ...prev,
-              shifts: updatedShifts,
-              leaves: updatedLeaves,
-              preferences: updatedPrefs,
-            };
-          });
-        })
-        .catch((err) => {
-          console.warn("Neon DB sync skipped (offline mode):", err);
-        });
     }, 0);
 
-    return () => clearTimeout(timer);
+    const syncFromCloud = async () => {
+      try {
+        // Hydration Sequence: Resolve User -> Hydrate Profile/Preferences -> Hydrate Shifts -> Hydrate Leaves
+        const prefsRes = await getPreferencesAction();
+        const shiftsRes = await getShiftsAction();
+        const leavesRes = await getLeavesAction();
+
+        setData((prev) => {
+          let updatedPrefs = prev.preferences;
+          if (prefsRes.success && prefsRes.data) {
+            const depts = prefsRes.data.departments || prev.preferences.departments;
+            updatedPrefs = {
+              ...prev.preferences,
+              ...prefsRes.data,
+              departments: normalizeDepartments(depts),
+            };
+          }
+
+          let updatedShifts = prev.shifts;
+          if (shiftsRes.success && shiftsRes.data) {
+            updatedShifts = shiftsRes.data;
+          }
+
+          let updatedLeaves = prev.leaves;
+          if (leavesRes.success && leavesRes.data) {
+            updatedLeaves = leavesRes.data;
+          }
+
+          const activeShiftInDb = updatedShifts.find((s) => s.status === "active");
+          const activeShiftId = activeShiftInDb ? activeShiftInDb.id : prev.activeShiftId;
+
+          return {
+            ...prev,
+            preferences: updatedPrefs,
+            shifts: updatedShifts,
+            leaves: updatedLeaves,
+            activeShiftId,
+          };
+        });
+      } catch (err) {
+        console.warn("Neon DB sync skipped (offline mode):", err);
+      }
+    };
+
+    syncFromCloud();
+
+    window.addEventListener("online", syncFromCloud);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", syncFromCloud);
+    };
   }, []);
 
   // Save to localStorage on state changes post-hydration (temporary local backup)

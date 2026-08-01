@@ -4,22 +4,37 @@ import { db } from "@/lib/db/client";
 import { users } from "@/lib/db/schema/users";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import type { UserPreferences } from "@/lib/store/types";
+import type { UserPreferences, DepartmentItem } from "@/lib/store/types";
 import { normalizeDepartments } from "@/lib/store/types";
+import { getOrCreateAuthUser } from "@/lib/services/user-service";
 
 /**
- * Fetch doctor preferences from Neon PostgreSQL
+ * Server action to fetch doctor preferences from Neon PostgreSQL
+ * strictly scoped to the authenticated user's session.
  */
 export async function getPreferencesAction(): Promise<{ success: boolean; data?: Partial<UserPreferences>; error?: string }> {
   try {
-    const records = await db.select().from(users).limit(1);
-    if (records.length === 0) {
+    const user = await getOrCreateAuthUser();
+    if (!user) {
       return { success: true };
     }
 
-    const user = records[0];
-    const dept = user.department || "";
-    const depts = normalizeDepartments(dept ? [dept] : []);
+    const deptRaw = user.department || "";
+    let depts: DepartmentItem[] = [];
+    if (deptRaw) {
+      try {
+        const parsed = JSON.parse(deptRaw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          depts = normalizeDepartments(parsed);
+        } else {
+          depts = normalizeDepartments([deptRaw]);
+        }
+      } catch {
+        depts = normalizeDepartments([deptRaw]);
+      }
+    } else {
+      depts = normalizeDepartments([]);
+    }
 
     return {
       success: true,
@@ -39,39 +54,37 @@ export async function getPreferencesAction(): Promise<{ success: boolean; data?:
 }
 
 /**
- * Save doctor preferences in Neon PostgreSQL
+ * Server action to save doctor preferences in Neon PostgreSQL
+ * strictly scoped to the authenticated user's session.
  */
 export async function savePreferencesAction(prefs: UserPreferences): Promise<{ success: boolean; error?: string }> {
   try {
-    const existing = await db.select().from(users).limit(1);
-    const normalizedDepts = normalizeDepartments(prefs.departments);
-    const primaryDept = normalizedDepts.find((d) => d.isPrimary)?.name || normalizedDepts[0]?.name || "";
-
-    if (existing.length > 0) {
-      await db
-        .update(users)
-        .set({
-          name: prefs.userName,
-          email: prefs.userEmail || "doctor@shiftly.dev",
-          role: prefs.role,
-          preferredHospital: prefs.preferredHospital,
-          department: primaryDept,
-          updatedAt: new Date(),
-        })
-        .where(eq(users.id, existing[0].id));
-    } else {
-      await db.insert(users).values({
-        name: prefs.userName,
-        email: prefs.userEmail || "doctor@shiftly.dev",
-        role: prefs.role,
-        preferredHospital: prefs.preferredHospital,
-        department: primaryDept,
-      });
+    const user = await getOrCreateAuthUser();
+    if (!user) {
+      return { success: false, error: "Unauthorized" };
     }
 
-    revalidatePath("/settings");
-    revalidatePath("/profile");
-    revalidatePath("/");
+    const normalizedDepts = normalizeDepartments(prefs.departments);
+    const departmentValue = JSON.stringify(normalizedDepts);
+
+    await db
+      .update(users)
+      .set({
+        name: prefs.userName,
+        role: prefs.role,
+        preferredHospital: prefs.preferredHospital,
+        department: departmentValue,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, user.id));
+
+    try {
+      revalidatePath("/settings");
+      revalidatePath("/profile");
+      revalidatePath("/");
+    } catch {
+      // Ignore static generation store error in non-HTTP contexts
+    }
 
     return { success: true };
   } catch (err) {
