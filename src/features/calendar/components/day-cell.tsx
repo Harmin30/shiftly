@@ -6,13 +6,14 @@ import { ShiftIndicator } from "./shift-indicator";
 
 export interface DayCellProps {
   day: CalendarDay;
+  shifts?: PersonalShift[];
   shift?: PersonalShift;
   leave?: LeaveEntry;
   isSelected: boolean;
   onSelect: (day: CalendarDay) => void;
 }
 
-export function DayCell({ day, shift, leave, isSelected, onSelect }: DayCellProps) {
+export function DayCell({ day, shifts, shift, leave, isSelected, onSelect }: DayCellProps) {
   const { dayNumber, isCurrentMonth, isToday } = day;
 
   return (
@@ -41,9 +42,9 @@ export function DayCell({ day, shift, leave, isSelected, onSelect }: DayCellProp
         </span>
       )}
 
-      {/* Status Dot / Indicator Container (Always Visible for All Dates) */}
+      {/* Status Dot / Indicator Container */}
       <div className="h-2 flex items-center justify-center gap-1">
-        <ShiftIndicator shift={shift} leave={leave} />
+        <ShiftIndicator shifts={shifts} shift={shift} leave={leave} />
       </div>
     </button>
   );

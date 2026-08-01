@@ -18,10 +18,12 @@ import {
 import {
   getCalendarGrid,
   findShiftForDate,
+  findShiftsForDate,
   findLeaveForDate,
   formatDateKey,
   type CalendarDay,
 } from "@/features/calendar/utils/calendar-utils";
+
 import { LeaveDialog } from "@/features/leave/components";
 import type { LeaveEntry, LeaveType } from "@/lib/store/types";
 import { useToast } from "@/components/ui/toast";
@@ -68,8 +70,10 @@ function CalendarContent() {
   const month = currentDate.getMonth();
   const calendarDays = getCalendarGrid(year, month);
 
-  const selectedShift = findShiftForDate(data.shifts, selectedDateString);
+  const selectedShifts = findShiftsForDate(data.shifts, selectedDateString);
+  const selectedShift = selectedShifts[0] || findShiftForDate(data.shifts, selectedDateString);
   const selectedLeave = findLeaveForDate(data.leaves, selectedDateString);
+
 
   const handlePrevMonth = () => {
     setCurrentDate(new Date(year, month - 1, 1));
@@ -144,9 +148,9 @@ function CalendarContent() {
     reason?: string;
     daysCount: number;
   }) => {
-    // Check conflict: existing shift on this date
-    const existingShift = findShiftForDate(data.shifts, leaveData.date);
-    if (existingShift && !editingLeave) {
+    // Check conflict: existing shifts on this date
+    const existingShiftsForDate = findShiftsForDate(data.shifts, leaveData.date);
+    if (existingShiftsForDate.length > 0 && !editingLeave) {
       setConflictModal({
         type: "replace_shift_with_leave",
         dateStr: leaveData.date,
@@ -195,10 +199,9 @@ function CalendarContent() {
       setIsScheduleDialogOpen(true);
       toast("Leave replaced with Shift");
     } else if (conflictModal.type === "replace_shift_with_leave" && conflictModal.pendingLeaveData) {
-      const existingShift = findShiftForDate(data.shifts, conflictModal.dateStr);
-      if (existingShift) {
-        deleteShift(existingShift.id);
-      }
+      const existingShiftsForDate = findShiftsForDate(data.shifts, conflictModal.dateStr);
+      existingShiftsForDate.forEach((s) => deleteShift(s.id));
+
       const leaveData = conflictModal.pendingLeaveData;
       addLeave({
         startDate: leaveData.date,
@@ -281,8 +284,10 @@ function CalendarContent() {
           isOpen={isDetailSheetOpen}
           onClose={() => setIsDetailSheetOpen(false)}
           dateString={selectedDateString}
+          shifts={selectedShifts}
           shift={selectedShift}
           leave={selectedLeave}
+
           doctorName={data.preferences?.userName}
           onScheduleForDate={handleOpenScheduleForDate}
           onEditShift={handleEditShift}

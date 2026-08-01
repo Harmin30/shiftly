@@ -97,9 +97,11 @@ export function normalizeDepartments(depts?: (DepartmentItem | string)[]): Depar
 }
 
 export interface WorkJournalData {
+  schemaVersion?: number;
   shifts: PersonalShift[];
   activeShiftId?: string;
   leaves: LeaveEntry[];
   templates: ShiftTemplate[];
   preferences: UserPreferences;
 }
+

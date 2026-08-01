@@ -12,6 +12,11 @@ import { validateShiftForm, type ShiftFormData } from "../validators/shift-valid
 import { Calendar, Building2, Clock, CheckCircle2, UserCheck, Sparkles } from "lucide-react";
 import { WheelTimePicker } from "@/components/ui/wheel-time-picker";
 
+
+
+
+
+
 export interface ScheduleShiftDialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -183,16 +188,8 @@ export function ScheduleShiftDialog({
   };
 
   const handleSubmit = () => {
-    // Duplicate shift check (skip if editing same shift ID)
-    const isDuplicate = existingShifts.some(
-      (s) => s.date === date && s.id !== initialShift?.id
-    );
-    if (isDuplicate) {
-      setErrors({ form: "One scheduled shift per day." });
-      return;
-    }
-
     const formData: ShiftFormData = {
+
       date,
       hospital: hospital || defaultHospital,
       department: department || defaultDepartment,
@@ -366,6 +363,8 @@ export function ScheduleShiftDialog({
                   onChange={handleEndChange}
                   label="End Time"
                 />
+
+
               </div>
             </div>
 

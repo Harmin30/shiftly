@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -14,16 +15,13 @@ import { useToast } from "@/components/ui/toast";
 
 export function NotificationSettings() {
   const { toast } = useToast();
-  const [permission, setPermission] = useState<NotificationPermission>("default");
+  const [permission, setPermission] = useState<NotificationPermission>(() =>
+    PermissionManager.isSupported() ? PermissionManager.getBrowserPermission() : "default"
+  );
   const [prefs, setPrefs] = useState<NotificationPreferences>(() => NotificationService.getPreferences());
   const [isRequesting, setIsRequesting] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
 
-  useEffect(() => {
-    if (PermissionManager.isSupported()) {
-      setPermission(PermissionManager.getBrowserPermission());
-    }
-  }, []);
 
   const handleEnableNotifications = async () => {
     setIsRequesting(true);

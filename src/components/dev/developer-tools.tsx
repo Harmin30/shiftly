@@ -39,8 +39,6 @@ function formatTime(isoString?: string): string {
 export function DeveloperTools() {
   const {
     data,
-    todayShift,
-    previousActiveShift,
     confirmCurrentDepartment,
     transferDepartment,
     devTriggerReminder,
@@ -54,8 +52,8 @@ export function DeveloperTools() {
 
   if (!isDev) return null;
 
-  const activeShift =
-    todayShift?.status === "active" ? todayShift : previousActiveShift?.status === "active" ? previousActiveShift : undefined;
+  const activeShift = data.shifts.find((s) => s.status === "active");
+
 
   const reminderDue = isReminderDue(activeShift);
 

@@ -1,4 +1,5 @@
 import type { PersonalShift, LeaveEntry } from "@/lib/store/types";
+import { parseShiftStartMs } from "@/lib/store";
 
 export interface CalendarDay {
   date: Date;
@@ -73,6 +74,12 @@ export function getCalendarGrid(year: number, month: number): CalendarDay[] {
 
 export function findShiftForDate(shifts: PersonalShift[], dateString: string): PersonalShift | undefined {
   return shifts.find((shift) => shift.date === dateString);
+}
+
+export function findShiftsForDate(shifts: PersonalShift[], dateString: string): PersonalShift[] {
+  return shifts
+    .filter((shift) => shift.date === dateString)
+    .sort((a, b) => parseShiftStartMs(a) - parseShiftStartMs(b));
 }
 
 export function findLeaveForDate(leaves: LeaveEntry[], dateString: string): LeaveEntry | undefined {

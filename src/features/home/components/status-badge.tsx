@@ -1,10 +1,10 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
-import { Clock, Coffee } from "lucide-react";
+import { Clock, Coffee, AlertCircle } from "lucide-react";
 
 export interface StatusBadgeProps {
-  status: "upcoming" | "active" | "on_break" | "completed" | "none";
+  status: "upcoming" | "active" | "on_break" | "completed" | "missed" | "cancelled" | "none";
 }
 
 export function StatusBadge({ status }: StatusBadgeProps) {
@@ -45,6 +45,15 @@ export function StatusBadge({ status }: StatusBadgeProps) {
         </svg>
         <span className="tracking-tight">Completed</span>
       </span>
+    );
+  }
+
+  if (status === "missed") {
+    return (
+      <Badge variant="secondary" className="gap-1.5 bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 text-xs font-semibold px-3 py-1 rounded-full">
+        <AlertCircle className="h-3.5 w-3.5 text-rose-500" />
+        <span>Missed</span>
+      </Badge>
     );
   }
 

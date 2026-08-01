@@ -2,7 +2,7 @@
 
 import type { PersonalShift, LeaveEntry } from "@/lib/store/types";
 import type { CalendarDay } from "../utils/calendar-utils";
-import { findShiftForDate, findLeaveForDate } from "../utils/calendar-utils";
+import { findShiftsForDate, findLeaveForDate } from "../utils/calendar-utils";
 import { DayCell } from "./day-cell";
 
 export interface MonthGridProps {
@@ -39,7 +39,7 @@ export function MonthGrid({
       {/* 7-Column Days Grid */}
       <div className="grid grid-cols-7 gap-1">
         {days.map((day) => {
-          const shift = findShiftForDate(shifts, day.dateString);
+          const dayShifts = findShiftsForDate(shifts, day.dateString);
           const leave = findLeaveForDate(leaves, day.dateString);
           const isSelected = day.dateString === selectedDateString;
 
@@ -47,7 +47,8 @@ export function MonthGrid({
             <DayCell
               key={day.dateString}
               day={day}
-              shift={shift}
+              shifts={dayShifts}
+              shift={dayShifts[0]}
               leave={leave}
               isSelected={isSelected}
               onSelect={onSelectDay}

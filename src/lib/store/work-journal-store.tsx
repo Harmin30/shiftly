@@ -1,45 +1,68 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useRef, type ReactNode } from "react";
-import type { PersonalShift, LeaveEntry, ShiftTemplate, WorkJournalData, ShiftMood, DepartmentSegment } from "./types";
-import { LocalStorageAdapter, DEFAULT_INITIAL_DATA } from "./storage";
-import { formatDeterministicTime, formatDeterministicDateIso, formatDeterministicDateLabel } from "@/lib/utils";
+import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from "react";
+import type {
+  WorkJournalData,
+  PersonalShift,
+  ShiftMood,
+  DepartmentSegment,
+  LeaveEntry,
+  UserPreferences,
+
+  DepartmentItem,
+  ShiftStatus,
+} from "./types";
+import { normalizeDepartments } from "./types";
+import { LocalStorageAdapter } from "./storage";
+
+import { calculateHalfwayReminderTime } from "@/lib/services/shift-reminder-service";
+
+import { NotificationEventBus } from "@/lib/pwa/notification-event-bus";
+import {
+  formatDeterministicDateIso,
+  formatDeterministicDateLabel,
+  formatDeterministicTime,
+} from "@/lib/utils";
 import { getShiftsAction, saveShiftAction, deleteShiftAction } from "@/app/actions/shifts";
 import { getLeavesAction, saveLeaveAction, deleteLeaveAction } from "@/app/actions/leaves";
 import { getPreferencesAction, savePreferencesAction } from "@/app/actions/preferences";
-import type { UserPreferences } from "./types";
-import { normalizeDepartments } from "./types";
-import { calculateHalfwayReminderTime } from "@/lib/services/shift-reminder-service";
-import { NotificationEventBus } from "@/lib/pwa/notification-event-bus";
 
 
-export type SyncState = "idle" | "updating" | "syncing" | "synced" | "error" | "offline";
+export type SyncState = "idle" | "updating" | "syncing" | "synced" | "offline" | "error";
+
 
 export interface WorkJournalStoreContextType {
   data: WorkJournalData;
-  syncStatus: SyncState;
-  todayShift?: PersonalShift;
-  previousActiveShift?: PersonalShift;
   isHydrated: boolean;
-  startShift: (options?: { department?: string; expectedDurationHours?: number }) => PersonalShift | undefined;
+  syncStatus: SyncState;
+  // Shift operations
+  startShift: (
+    targetShiftIdOrOptions?: string | { department?: string; expectedDurationHours?: number },
+    options?: { department?: string; expectedDurationHours?: number }
+  ) => PersonalShift | undefined;
   endShift: (shiftId?: string) => void;
+  transferDepartment: (shiftId: string, newDepartment: string) => void;
   confirmCurrentDepartment: (shiftId: string) => void;
-  transferDepartment: (shiftId: string, newDept: string) => void;
   saveShiftReflection: (shiftId: string, mood: ShiftMood, notes?: string) => void;
-  updatePreferences: (prefs: UserPreferences) => Promise<void>;
-  checkIn: (shiftId?: string) => void;
-  checkOut: (shiftId?: string) => void;
-  setShiftMoodAndNotes: (shiftId: string, mood: ShiftMood, notes?: string) => void;
-  addShift: (shift: Omit<PersonalShift, "id">) => void;
+  addShift: (newShiftData: Omit<PersonalShift, "id">) => void;
   updateShift: (shiftId: string, updatedFields: Partial<PersonalShift>) => void;
   deleteShift: (shiftId: string) => void;
-  addLeave: (leave: Omit<LeaveEntry, "id">) => void;
+  // Aliases & shortcuts
+  checkOut: (shiftId?: string) => void;
+  setShiftMoodAndNotes: (shiftId: string, mood: ShiftMood, notes?: string) => void;
+  // Leave operations
+  addLeave: (newLeaveData: Omit<LeaveEntry, "id">) => void;
   updateLeave: (leaveId: string, updatedFields: Partial<LeaveEntry>) => void;
   deleteLeave: (leaveId: string) => void;
-  addTemplate: (template: Omit<ShiftTemplate, "id">) => void;
+  // Preferences operations
+  updatePreferences: (updatedPrefs: Partial<UserPreferences>) => void;
+  addDepartment: (name: string, isPrimary?: boolean) => void;
+  removeDepartment: (id: string) => void;
+  setPrimaryDepartment: (id: string) => void;
+  // Store management
   resetStore: () => void;
   resetTodayShift: () => void;
-  // Development-only helpers (no-ops in production conceptually; guarded at call site)
+  // Dev helpers
   devTriggerReminder: (shiftId: string) => void;
   devFastForwardReminder: (shiftId: string) => void;
   devResetReminder: (shiftId: string) => void;
@@ -48,6 +71,79 @@ export interface WorkJournalStoreContextType {
 const WorkJournalStoreContext = createContext<WorkJournalStoreContextType | undefined>(undefined);
 
 const adapter = new LocalStorageAdapter();
+
+export function parseShiftStartMs(shift: PersonalShift): number {
+  if (shift.actualStart && shift.date) {
+    const d = new Date(shift.actualStart).getTime();
+    if (!isNaN(d)) return d;
+  }
+  if (shift.date && shift.scheduledStart) {
+    const match = shift.scheduledStart.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+    if (match) {
+      let hours = parseInt(match[1], 10);
+      const minutes = parseInt(match[2], 10);
+      const period = match[3] ? match[3].toUpperCase() : null;
+      if (period === "PM" && hours < 12) hours += 12;
+      if (period === "AM" && hours === 12) hours = 0;
+      const startDate = new Date(`${shift.date}T00:00:00`);
+      startDate.setHours(hours, minutes, 0, 0);
+      if (!isNaN(startDate.getTime())) return startDate.getTime();
+    }
+  }
+  return 0;
+}
+
+export function parseShiftEndMs(shift: PersonalShift): number {
+  const startMs = parseShiftStartMs(shift);
+  if (!startMs) return 0;
+
+  if (shift.scheduledStart && shift.scheduledEnd && shift.date) {
+    const matchStart = shift.scheduledStart.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+    const matchEnd = shift.scheduledEnd.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+    if (matchStart && matchEnd) {
+      let sH = parseInt(matchStart[1], 10);
+      const sM = parseInt(matchStart[2], 10);
+      const sP = matchStart[3] ? matchStart[3].toUpperCase() : null;
+      if (sP === "PM" && sH < 12) sH += 12;
+      if (sP === "AM" && sH === 12) sH = 0;
+
+      let eH = parseInt(matchEnd[1], 10);
+      const eM = parseInt(matchEnd[2], 10);
+      const eP = matchEnd[3] ? matchEnd[3].toUpperCase() : null;
+      if (eP === "PM" && eH < 12) eH += 12;
+      if (eP === "AM" && eH === 12) eH = 0;
+
+      const sMins = sH * 60 + sM;
+      let eMins = eH * 60 + eM;
+      if (eMins <= sMins) eMins += 24 * 60; // Overnight shift
+
+      const durationMs = (eMins - sMins) * 60 * 1000;
+      return startMs + durationMs;
+    }
+  }
+
+  const durationHours = shift.expectedDurationHours || 12;
+  return startMs + durationHours * 60 * 60 * 1000;
+}
+
+const DEFAULT_INITIAL_DATA: WorkJournalData = {
+  schemaVersion: 2,
+  shifts: [],
+  leaves: [],
+  templates: [],
+  preferences: {
+    userName: "Dr. Alex Smith",
+    userEmail: "alex.smith@hospital.org",
+    role: "Resident Physician",
+    preferredHospital: "City General Hospital",
+    hospitals: ["City General Hospital", "St. Jude Children's", "Metro Emergency Clinic"],
+    departments: [
+      { id: "dept-1", name: "Emergency Medicine", isPrimary: true },
+      { id: "dept-2", name: "ICU / Critical Care", isPrimary: false },
+      { id: "dept-3", name: "Pediatrics", isPrimary: false },
+    ],
+  },
+};
 
 export function WorkJournalProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<WorkJournalData>(DEFAULT_INITIAL_DATA);
@@ -77,6 +173,14 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     const loaded = adapter.loadData();
     const timer = setTimeout(() => {
       if (loaded) {
+        // Schema v2 Migration: Migrate legacy single-shift structure to shifts[] once
+        if (loaded.schemaVersion !== 2) {
+          loaded.schemaVersion = 2;
+          if (!Array.isArray(loaded.shifts)) {
+            const legacyShift = (loaded as unknown as { shift?: PersonalShift }).shift;
+            loaded.shifts = legacyShift ? [legacyShift] : [];
+          }
+        }
         setData(loaded);
       }
       setIsHydrated(true);
@@ -87,16 +191,13 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
         setSyncStatus("offline");
         return;
       }
-      
-      setSyncStatus(isInitialSyncRef.current ? "updating" : "syncing");
-
       try {
-        // Hydration Sequence: Resolve User -> Hydrate Profile/Preferences -> Hydrate Shifts -> Hydrate Leaves
         const [prefsRes, shiftsRes, leavesRes] = await Promise.all([
           getPreferencesAction(),
           getShiftsAction(),
           getLeavesAction(),
         ]);
+
 
         if (!prefsRes.success || !shiftsRes.success || !leavesRes.success) {
           if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -133,6 +234,7 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
 
           return {
             ...prev,
+            schemaVersion: 2,
             preferences: updatedPrefs,
             shifts: updatedShifts,
             leaves: updatedLeaves,
@@ -179,19 +281,14 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     }
   }, [data, isHydrated]);
 
-  // Today's shift resolution (matches today's date strictly)
+  // Derived selectors
   const todayIso = formatDeterministicDateIso(new Date());
-  const todayShift =
-    data.shifts.find((s) => s.id === data.activeShiftId && s.date === todayIso) ||
-    data.shifts.find((s) => s.date === todayIso);
 
-  // Check for active shift left over from a previous day ("Forgot to End Shift")
-  const previousActiveShift = data.shifts.find(
-    (s) => s.status === "active" && s.date !== todayIso
-  );
-
-  const startShift = (options?: { department?: string; expectedDurationHours?: number }): PersonalShift | undefined => {
-    // 1. Protection: If an active shift already exists anywhere, focus it and do not create duplicates
+  const startShift = (
+    targetShiftIdOrOptions?: string | { department?: string; expectedDurationHours?: number },
+    options?: { department?: string; expectedDurationHours?: number }
+  ): PersonalShift | undefined => {
+    // 1. Protection: If an active shift already exists anywhere, focus it and do not start another shift
     const existingActive = data.shifts.find((s) => s.status === "active");
     if (existingActive) {
       setData((prev) => ({ ...prev, activeShiftId: existingActive.id }));
@@ -203,46 +300,53 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     const dateLabel = formatDeterministicDateLabel(new Date());
     const nowIso = new Date().toISOString();
 
-    // 2. Scenario A — Today has a planned shift that is not active yet
-    if (todayShift && todayShift.status !== "completed") {
-      let derivedDuration = 12;
-      if (todayShift.scheduledStart && todayShift.scheduledEnd) {
-        const [sh, sm] = todayShift.scheduledStart.split(":").map(Number);
-        const [eh, em] = todayShift.scheduledEnd.split(":").map(Number);
-        if (!isNaN(sh) && !isNaN(sm) && !isNaN(eh) && !isNaN(em)) {
-          const startMins = sh * 60 + sm;
-          let endMins = eh * 60 + em;
-          if (endMins <= startMins) endMins += 24 * 60;
-          derivedDuration = Math.round((endMins - startMins) / 60);
-        }
+    let targetShift: PersonalShift | undefined;
+    const extraOpts = typeof targetShiftIdOrOptions === "object" ? targetShiftIdOrOptions : options;
+
+    if (typeof targetShiftIdOrOptions === "string") {
+      targetShift = data.shifts.find((s) => s.id === targetShiftIdOrOptions);
+    } else {
+      // Find today's earliest planned/upcoming shift
+      targetShift = data.shifts
+        .filter((s) => s.date === dateIso && s.status !== "completed" && s.status !== "cancelled")
+        .sort((a, b) => parseShiftStartMs(a) - parseShiftStartMs(b))[0];
+    }
+
+    // 2. Scenario A — Target shift exists
+    if (targetShift && targetShift.status !== "completed") {
+      let derivedDuration = targetShift.expectedDurationHours || 12;
+      const startMs = parseShiftStartMs(targetShift);
+      const endMs = parseShiftEndMs(targetShift);
+      if (startMs && endMs && endMs > startMs) {
+        derivedDuration = Math.round((endMs - startMs) / (60 * 60 * 1000)) || derivedDuration;
       }
 
       const initialSegment: DepartmentSegment = {
         id: crypto.randomUUID(),
-        department: todayShift.department,
+        department: targetShift.department,
         startTime: nowIso,
       };
 
       const activatedShift: PersonalShift = {
-        ...todayShift,
+        ...targetShift,
         actualStart: timeStr,
         status: "active",
         expectedDurationHours: derivedDuration,
-        segments: todayShift.segments && todayShift.segments.length > 0 ? todayShift.segments : [initialSegment],
+        segments: targetShift.segments && targetShift.segments.length > 0 ? targetShift.segments : [initialSegment],
         reminderScheduledTime: calculateHalfwayReminderTime(nowIso, derivedDuration),
       };
 
       setData((prev) => ({
         ...prev,
-        activeShiftId: todayShift.id,
-        shifts: prev.shifts.map((s) => (s.id === todayShift.id ? activatedShift : s)),
+        activeShiftId: targetShift!.id,
+        shifts: prev.shifts.map((s) => (s.id === targetShift!.id ? activatedShift : s)),
       }));
 
       saveShiftAction(activatedShift).catch(console.error);
       return activatedShift;
     }
 
-    // 3. Scenario B — No planned shift for today
+    // 3. Scenario B — Ad-hoc shift
     const newId = crypto.randomUUID();
     const hospital = data.preferences.preferredHospital || "General Hospital";
     const primaryDept =
@@ -250,8 +354,8 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
       data.preferences.departments?.[0]?.name ||
       "Emergency Medicine";
 
-    const selectedDept = options?.department || primaryDept;
-    const selectedDuration = options?.expectedDurationHours || 12;
+    const selectedDept = extraOpts?.department || primaryDept;
+    const selectedDuration = extraOpts?.expectedDurationHours || 12;
 
     const initialSegment: DepartmentSegment = {
       id: crypto.randomUUID(),
@@ -286,8 +390,71 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     return newShift;
   };
 
+  // Periodic tick for shift auto-activation (upcoming -> active) and missed status (upcoming -> missed)
+  useEffect(() => {
+    if (!isHydrated || !data.shifts || data.shifts.length === 0) return;
+
+    const checkShiftLifecycle = () => {
+      const now = Date.now();
+      const hasActive = data.shifts.some((s) => s.status === "active");
+      let updated = false;
+
+      const nextShifts = data.shifts.map((s) => {
+        if (s.status !== "upcoming") return s;
+
+        const startMs = parseShiftStartMs(s);
+        const endMs = parseShiftEndMs(s);
+
+        if (!startMs || !endMs) return s;
+
+        // 1. Shift window passed completely without starting -> mark "missed"
+        if (now >= endMs) {
+          updated = true;
+          return { ...s, status: "missed" as ShiftStatus };
+        }
+
+        // 2. Scheduled start time reached AND no other shift is active -> auto activate!
+        if (now >= startMs && now < endMs && !hasActive) {
+          updated = true;
+          const timeStr = formatDeterministicTime(new Date());
+          const nowIso = new Date().toISOString();
+          const derivedDuration = Math.round((endMs - startMs) / (60 * 60 * 1000)) || 12;
+          const initialSegment: DepartmentSegment = {
+            id: crypto.randomUUID(),
+            department: s.department,
+            startTime: nowIso,
+          };
+          return {
+            ...s,
+            actualStart: timeStr,
+            status: "active" as ShiftStatus,
+            expectedDurationHours: derivedDuration,
+            segments: s.segments && s.segments.length > 0 ? s.segments : [initialSegment],
+            reminderScheduledTime: calculateHalfwayReminderTime(nowIso, derivedDuration),
+          };
+        }
+
+        return s;
+      });
+
+      if (updated) {
+        const activeInNext = nextShifts.find((s) => s.status === "active");
+        setData((prev) => ({
+          ...prev,
+          shifts: nextShifts,
+          activeShiftId: activeInNext ? activeInNext.id : prev.activeShiftId,
+        }));
+        nextShifts.forEach((s) => saveShiftAction(s).catch(console.error));
+      }
+    };
+
+    checkShiftLifecycle();
+    const interval = setInterval(checkShiftLifecycle, 1000);
+    return () => clearInterval(interval);
+  }, [isHydrated, data.shifts]);
+
   const endShift = (shiftId?: string) => {
-    const targetId = shiftId || data.activeShiftId || todayShift?.id || previousActiveShift?.id;
+    const targetId = shiftId || data.activeShiftId || data.shifts.find((s) => s.status === "active")?.id;
     if (!targetId) return;
 
     const timeStr = formatDeterministicTime(new Date());
@@ -296,20 +463,55 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
 
     setData((prev) => ({
       ...prev,
+      activeShiftId: prev.activeShiftId === targetId ? undefined : prev.activeShiftId,
       shifts: prev.shifts.map((s) => {
         if (s.id === targetId) {
-          const existingSegments = s.segments || [];
-          const closedSegments = existingSegments.map((seg, idx) =>
-            idx === existingSegments.length - 1 && !seg.endTime
-              ? { ...seg, endTime: nowIso }
-              : seg
+          const updatedSegments = (s.segments || []).map((seg) =>
+            !seg.endTime ? { ...seg, endTime: nowIso } : seg
           );
 
           updatedShift = {
             ...s,
+            actualEnd: timeStr,
             status: "completed",
-            actualEnd: s.actualEnd || timeStr,
-            segments: closedSegments.length > 0 ? closedSegments : undefined,
+            segments: updatedSegments,
+          };
+          return updatedShift;
+        }
+        return s;
+      }),
+    }));
+
+    if (updatedShift) {
+      saveShiftAction(updatedShift).catch(console.error);
+    }
+  };
+
+  const transferDepartment = (shiftId: string, newDepartment: string) => {
+    const nowIso = new Date().toISOString();
+    let updatedShift: PersonalShift | undefined;
+
+    setData((prev) => ({
+      ...prev,
+      shifts: prev.shifts.map((s) => {
+        if (s.id === shiftId) {
+          const currentSegments = s.segments || [];
+          const closedSegments = currentSegments.map((seg) =>
+            !seg.endTime ? { ...seg, endTime: nowIso } : seg
+          );
+
+          const newSegment: DepartmentSegment = {
+            id: crypto.randomUUID(),
+            department: newDepartment,
+            startTime: nowIso,
+          };
+
+          updatedShift = {
+            ...s,
+            department: newDepartment, // Current primary department updated to active segment
+            segments: [...closedSegments, newSegment],
+            lastReminderAt: nowIso,
+            lastReminderResponse: "transferred",
           };
           return updatedShift;
         }
@@ -346,64 +548,6 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const transferDepartment = (shiftId: string, newDept: string) => {
-    const nowIso = new Date().toISOString();
-    let updatedShift: PersonalShift | undefined;
-
-    setData((prev) => ({
-      ...prev,
-      shifts: prev.shifts.map((s) => {
-        if (s.id === shiftId) {
-          const existingSegments = s.segments || [
-            {
-              id: crypto.randomUUID(),
-              department: s.department,
-              startTime: nowIso,
-            },
-          ];
-
-          const closedSegments = existingSegments.map((seg, idx) =>
-            idx === existingSegments.length - 1 && !seg.endTime
-              ? { ...seg, endTime: nowIso }
-              : seg
-          );
-
-          const newSegment: DepartmentSegment = {
-            id: crypto.randomUUID(),
-            department: newDept,
-            startTime: nowIso,
-          };
-
-          updatedShift = {
-            ...s,
-            department: newDept,
-            segments: [...closedSegments, newSegment],
-            lastReminderAt: nowIso,
-            lastReminderResponse: "transferred",
-          };
-          return updatedShift;
-        }
-        return s;
-      }),
-    }));
-
-    if (updatedShift) {
-      saveShiftAction(updatedShift).catch(console.error);
-      NotificationEventBus.emit({
-        version: 1,
-        id: `shift-change-${updatedShift.id}-${Date.now()}`,
-        type: "shift_changed",
-        shiftId: updatedShift.id,
-        title: "Department Transferred",
-        body: `Your active shift was transferred to ${newDept}.`,
-        deepLink: "/home",
-        tag: `shift-change-${updatedShift.id}`,
-        timestamp: new Date().toISOString(),
-      });
-    }
-
-  };
-
   const saveShiftReflection = (shiftId: string, mood: ShiftMood, notes?: string) => {
     let updatedShift: PersonalShift | undefined;
 
@@ -414,7 +558,7 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
           updatedShift = {
             ...s,
             mood,
-            notes: notes !== undefined ? notes : s.notes,
+            notes,
           };
           return updatedShift;
         }
@@ -425,26 +569,6 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     if (updatedShift) {
       saveShiftAction(updatedShift).catch(console.error);
     }
-  };
-
-  const updatePreferences = async (newPrefs: UserPreferences) => {
-    setData((prev) => ({
-      ...prev,
-      preferences: newPrefs,
-    }));
-    await savePreferencesAction(newPrefs);
-  };
-
-  const checkIn = () => {
-    startShift();
-  };
-
-  const checkOut = (shiftId?: string) => {
-    endShift(shiftId);
-  };
-
-  const setShiftMoodAndNotes = (shiftId: string, mood: ShiftMood, notes?: string) => {
-    saveShiftReflection(shiftId, mood, notes);
   };
 
   const addShift = (newShiftData: Omit<PersonalShift, "id">) => {
@@ -470,7 +594,6 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
       tag: `schedule-update-${newShift.id}`,
       timestamp: new Date().toISOString(),
     });
-
   };
 
   const updateShift = (shiftId: string, updatedFields: Partial<PersonalShift>) => {
@@ -493,18 +616,28 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
   };
 
   const deleteShift = (shiftId: string) => {
-    deleteShiftAction(shiftId).catch(console.error);
     setData((prev) => ({
       ...prev,
       activeShiftId: prev.activeShiftId === shiftId ? undefined : prev.activeShiftId,
       shifts: prev.shifts.filter((s) => s.id !== shiftId),
     }));
+
+    deleteShiftAction(shiftId).catch(console.error);
+  };
+
+  const checkOut = (shiftId?: string) => {
+    endShift(shiftId);
+  };
+
+  const setShiftMoodAndNotes = (shiftId: string, mood: ShiftMood, notes?: string) => {
+    saveShiftReflection(shiftId, mood, notes);
   };
 
   const addLeave = (newLeaveData: Omit<LeaveEntry, "id">) => {
     const newLeave: LeaveEntry = {
       ...newLeaveData,
       id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
     };
 
     setData((prev) => ({
@@ -535,132 +668,156 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
   };
 
   const deleteLeave = (leaveId: string) => {
-    deleteLeaveAction(leaveId).catch(console.error);
     setData((prev) => ({
       ...prev,
       leaves: prev.leaves.filter((l) => l.id !== leaveId),
     }));
+
+    deleteLeaveAction(leaveId).catch(console.error);
   };
 
-  const addTemplate = (newTplData: Omit<ShiftTemplate, "id">) => {
-    const newTpl: ShiftTemplate = {
-      ...newTplData,
-      id: crypto.randomUUID(),
-    };
+  const updatePreferences = (updatedPrefs: Partial<UserPreferences>) => {
+    setData((prev) => {
+      const merged = { ...prev.preferences, ...updatedPrefs };
+      savePreferencesAction(merged).catch(console.error);
+      return { ...prev, preferences: merged };
+    });
+  };
 
-    setData((prev) => ({
-      ...prev,
-      templates: [...prev.templates, newTpl],
-    }));
+  const addDepartment = (name: string, isPrimary: boolean = false) => {
+    setData((prev) => {
+      const currentDepts = prev.preferences.departments || [];
+      const isFirst = currentDepts.length === 0;
+      const newDept: DepartmentItem = {
+        id: `dept-${Date.now()}`,
+        name: name.trim(),
+        isPrimary: isFirst ? true : isPrimary,
+      };
+
+      const updatedDepts = isPrimary
+        ? currentDepts.map((d) => ({ ...d, isPrimary: false })).concat(newSegmentToDept(newDept))
+        : [...currentDepts, newDept];
+
+      const merged = { ...prev.preferences, departments: updatedDepts };
+      savePreferencesAction(merged).catch(console.error);
+      return { ...prev, preferences: merged };
+    });
+  };
+
+  function newSegmentToDept(d: DepartmentItem): DepartmentItem {
+    return { ...d, isPrimary: true };
+  }
+
+  const removeDepartment = (id: string) => {
+    setData((prev) => {
+      const currentDepts = prev.preferences.departments || [];
+      const updatedDepts = currentDepts.filter((d) => d.id !== id);
+
+      if (updatedDepts.length > 0 && !updatedDepts.some((d) => d.isPrimary)) {
+        updatedDepts[0].isPrimary = true;
+      }
+
+      const merged = { ...prev.preferences, departments: updatedDepts };
+      savePreferencesAction(merged).catch(console.error);
+      return { ...prev, preferences: merged };
+    });
+  };
+
+  const setPrimaryDepartment = (id: string) => {
+    setData((prev) => {
+      const currentDepts = prev.preferences.departments || [];
+      const updatedDepts = currentDepts.map((d) => ({
+        ...d,
+        isPrimary: d.id === id,
+      }));
+
+      const merged = { ...prev.preferences, departments: updatedDepts };
+      savePreferencesAction(merged).catch(console.error);
+      return { ...prev, preferences: merged };
+    });
   };
 
   const resetStore = () => {
-    adapter.clearData();
     setData(DEFAULT_INITIAL_DATA);
+    adapter.clearData();
   };
 
   const resetTodayShift = () => {
-    if (todayShift?.id) {
-      deleteShiftAction(todayShift.id).catch((err) => {
-        console.warn("Failed to delete shift from DB:", err);
-      });
-      setData((prev) => ({
-        ...prev,
-        activeShiftId: prev.activeShiftId === todayShift.id ? undefined : prev.activeShiftId,
-        shifts: prev.shifts.filter((s) => s.id !== todayShift.id),
-      }));
-    } else if (data.activeShiftId) {
-      setData((prev) => ({
-        ...prev,
-        activeShiftId: undefined,
-      }));
-    }
+    setData((prev) => ({
+      ...prev,
+      activeShiftId: undefined,
+      shifts: prev.shifts.filter((s) => s.date !== todayIso),
+    }));
   };
 
-  // ── Development-only helpers ──────────────────────────────────────────────
-  // These mutate the in-memory shift to enable rapid UI testing without
-  // modifying any production reminder scheduling logic.
-
-  /** Opens the DepartmentTransferDialog immediately (UI test — no state mutation). */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const devTriggerReminder = (_shiftId: string) => {
-    // Caller in DeveloperTools controls dialog state; no-op hook for interface symmetry.
+  const devTriggerReminder = (shiftId: string) => {
+    NotificationEventBus.emit({
+      version: 1,
+      id: `dev-reminder-${shiftId}-${Date.now()}`,
+      type: "shift_reminder",
+      shiftId,
+      title: "Halfway Through Your Shift (Dev Test)",
+      body: "Manual trigger: Confirm your current department or record a transfer.",
+      deepLink: "/home",
+      tag: `shift-reminder-${shiftId}`,
+      timestamp: new Date().toISOString(),
+    });
   };
 
-  /** Sets reminderScheduledTime = now so isReminderDue() returns true on next tick. */
   const devFastForwardReminder = (shiftId: string) => {
-    const nowIso = new Date().toISOString();
-    let updatedShift: PersonalShift | undefined;
-
     setData((prev) => ({
-      ...prev,
-      shifts: prev.shifts.map((s) => {
-        if (s.id === shiftId) {
-          updatedShift = {
-            ...s,
-            reminderScheduledTime: nowIso,
-            lastReminderAt: undefined,
-            lastReminderResponse: undefined,
-          };
-          return updatedShift;
-        }
-        return s;
-      }),
-    }));
 
-    if (updatedShift) {
-      saveShiftAction(updatedShift).catch(console.error);
-    }
+      ...prev,
+      shifts: prev.shifts.map((s) =>
+        s.id === shiftId
+          ? {
+              ...s,
+              reminderScheduledTime: new Date(Date.now() - 5000).toISOString(),
+            }
+          : s
+      ),
+    }));
   };
 
-  /** Clears reminder response so the reminder can be tested again. */
   const devResetReminder = (shiftId: string) => {
-    let updatedShift: PersonalShift | undefined;
-
     setData((prev) => ({
       ...prev,
-      shifts: prev.shifts.map((s) => {
-        if (s.id === shiftId) {
-          updatedShift = {
-            ...s,
-            lastReminderAt: undefined,
-            lastReminderResponse: undefined,
-          };
-          return updatedShift;
-        }
-        return s;
-      }),
+      shifts: prev.shifts.map((s) =>
+        s.id === shiftId
+          ? {
+              ...s,
+              lastReminderAt: undefined,
+              lastReminderResponse: undefined,
+              reminderScheduledTime: calculateHalfwayReminderTime(s.actualStart || s.date, s.expectedDurationHours || 12),
+            }
+          : s
+      ),
     }));
-
-    if (updatedShift) {
-      saveShiftAction(updatedShift).catch(console.error);
-    }
   };
 
   return (
     <WorkJournalStoreContext.Provider
       value={{
         data,
-        syncStatus,
-        todayShift,
-        previousActiveShift,
         isHydrated,
+        syncStatus,
         startShift,
         endShift,
-        confirmCurrentDepartment,
         transferDepartment,
+        confirmCurrentDepartment,
         saveShiftReflection,
-        updatePreferences,
-        checkIn,
-        checkOut,
-        setShiftMoodAndNotes,
         addShift,
         updateShift,
         deleteShift,
+        checkOut,
+        setShiftMoodAndNotes,
         addLeave,
         updateLeave,
         deleteLeave,
-        addTemplate,
+        updatePreferences,
+        addDepartment,
+        removeDepartment,
+        setPrimaryDepartment,
         resetStore,
         resetTodayShift,
         devTriggerReminder,
@@ -673,7 +830,7 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useWorkJournalStore(): WorkJournalStoreContextType {
+export function useWorkJournalStore() {
   const context = useContext(WorkJournalStoreContext);
   if (!context) {
     throw new Error("useWorkJournalStore must be used within a WorkJournalProvider");
