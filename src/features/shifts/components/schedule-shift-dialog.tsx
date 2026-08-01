@@ -3,15 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Portal } from "@/components/ui/portal";
-import { Heading } from "@/components/typography/heading";
-import { Text } from "@/components/typography/text";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Input } from "@/components/ui/input";
 import type { PersonalShift, ShiftType, DepartmentItem } from "@/lib/store/types";
 import { DepartmentSelector } from "@/components/ui/department-selector";
 import { formatDeterministicDateIso } from "@/lib/utils";
 import { validateShiftForm, type ShiftFormData } from "../validators/shift-validator";
-import { X, Calendar, Building2, Clock, CheckCircle2, UserCheck, Sparkles } from "lucide-react";
+import { Calendar, Building2, Clock, CheckCircle2, UserCheck, Sparkles } from "lucide-react";
 import { WheelTimePicker } from "@/components/ui/wheel-time-picker";
 
 export interface ScheduleShiftDialogProps {
@@ -235,29 +233,13 @@ export function ScheduleShiftDialog({
   };
 
   return (
-    <Portal>
-      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in-0">
-      <div className="w-full max-w-md bg-card rounded-t-3xl sm:rounded-3xl border border-border p-6 space-y-5 shadow-2xl animate-in slide-in-from-bottom-10">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <Heading variant="h4" className="text-lg font-bold text-foreground">
-              {isEditMode ? "Edit Shift" : "Schedule Shift"}
-            </Heading>
-            <Text variant="caption" muted className="text-xs">
-              {isEditMode ? "Update your planned shift timings and details." : "Select date and work details for your schedule."}
-            </Text>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="h-8 w-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
+    <BottomSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      title={isEditMode ? "Edit Shift" : "Schedule Shift"}
+      description={isEditMode ? "Update your planned shift timings and details." : "Select date and work details for your schedule."}
+    >
+      <div className="space-y-5">
         {/* Global Error Banner */}
         {errors.form && (
           <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs font-semibold text-rose-600 dark:text-rose-400">
@@ -418,7 +400,6 @@ export function ScheduleShiftDialog({
           </Button>
         </div>
       </div>
-    </div>
-    </Portal>
+    </BottomSheet>
   );
 }
