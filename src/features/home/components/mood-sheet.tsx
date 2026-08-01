@@ -7,9 +7,10 @@ import { Text } from "@/components/typography/text";
 import { Input } from "@/components/ui/input";
 import type { PersonalShift, ShiftMood } from "@/lib/store/types";
 import { X, Clock, Building2, CheckCircle2 } from "lucide-react";
-import { calculateWorkedDurationString } from "../utils/time-utils";
+import { formatHumanDurationFromSeconds } from "../utils/time-utils";
+import { getShiftDurationForUI } from "@/features/shifts/utils/shift-time-utils";
 import { getDepartmentTimeline } from "@/features/activity/utils/activity-utils";
-import { formatDeterministicTime } from "@/lib/utils";
+
 
 export interface MoodSheetProps {
   isOpen: boolean;
@@ -41,14 +42,9 @@ export function MoodSheet({
 
   if (!isOpen) return null;
 
-  const nowTime = formatDeterministicTime(new Date());
   const workedDuration = shift
-    ? calculateWorkedDurationString(
-        shift.actualStart || shift.scheduledStart,
-        shift.actualEnd || nowTime,
-        shift.breakMinutes || 0
-      )
-    : "8h";
+    ? formatHumanDurationFromSeconds(getShiftDurationForUI(shift))
+    : "—";
 
   const timeline = shift ? getDepartmentTimeline(shift) : [];
 

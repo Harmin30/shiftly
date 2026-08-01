@@ -49,32 +49,32 @@ export function DepartmentTransferDialog({
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in-0">
       <div className="w-full max-w-md bg-card rounded-t-3xl sm:rounded-3xl border border-border p-6 space-y-5 shadow-2xl animate-in slide-in-from-bottom-10">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border/40 pb-3">
-          <div className="flex items-center gap-2">
-            <div className="h-7 w-7 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
+        <div className="flex items-start justify-between border-b border-border/40 pb-3.5">
+          <div className="space-y-0.5">
+            <div className="text-sm font-black text-primary tracking-tight">
               Shiftly
             </div>
-            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
               Mid-Shift Reminder
-            </span>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="h-8 w-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
+            className="h-8 w-8 rounded-full bg-muted/60 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer shrink-0 transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Conversational Prompt */}
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">
-            You&apos;ve been working for <strong className="text-foreground">{elapsedHoursText}</strong>.
+        <div className="space-y-2 pt-1">
+          <p className="text-sm font-medium text-muted-foreground">
+            You&apos;ve been working for about <strong className="text-foreground font-bold">{elapsedHoursText}</strong>.
           </p>
-          <h3 className="text-lg font-bold text-foreground">
-            Are you still working in <span className="text-primary">{shift.department}</span>?
+          <h3 className="text-lg font-bold text-foreground leading-snug">
+            Are you still working in <span className="text-primary font-extrabold">{shift.department}</span>?
           </h3>
         </div>
 

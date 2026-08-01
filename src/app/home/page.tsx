@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { useWorkJournalStore, parseShiftStartMs } from "@/lib/store";
@@ -23,11 +23,13 @@ import {
 
 import { ScheduleShiftDialog } from "@/features/shifts/components";
 import type { ShiftFormData } from "@/features/shifts/validators/shift-validator";
-import { Palmtree, Plus, Calendar, CheckCircle2 } from "lucide-react";
+import { Palmtree, Plus, Calendar, CheckCircle2, Building2, Clock } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/features/home/components/status-badge";
 import { DeveloperTools } from "@/components/dev/developer-tools";
+import { formatHumanDurationFromSeconds } from "@/features/home/utils/time-utils";
+import { getShiftDurationForUI } from "@/features/shifts/utils/shift-time-utils";
 
 
 export default function HomePage() {
@@ -36,7 +38,6 @@ export default function HomePage() {
     isHydrated,
     startShift,
     endShift,
-    saveShiftReflection,
     transferDepartment,
     confirmCurrentDepartment,
     addShift,
@@ -58,7 +59,6 @@ export default function HomePage() {
 
   // Active shift (any date)
   const activeShift = data.shifts.find((s) => s.status === "active");
-  const isMidShiftReminderDue = isReminderDue(activeShift);
 
   // Check for active shift left over from a previous day ("Forgot to End Shift")
   const previousActiveShift = data.shifts.find(
@@ -74,12 +74,22 @@ export default function HomePage() {
     (l) => l.startDate === todayIso || l.endDate === todayIso || l.date === todayIso
   );
 
-  // Check mid-shift reminder status & live timer tick (1 second interval)
+  const reminderFiredRef = useRef<Record<string, boolean>>({});
+
+  // Single source of truth for mid-shift reminder evaluation & live timer tick (1 second interval)
   useEffect(() => {
     if (activeShift?.status !== "active") return;
-    const interval = setInterval(() => {
-      setTick((t) => t + 1);
-      if (isReminderDue(activeShift)) {
+
+    if (activeShift.lastReminderAt || activeShift.lastReminderResponse) {
+      reminderFiredRef.current[activeShift.id] = true;
+    }
+
+    const checkAndTriggerReminder = () => {
+      if (
+        !reminderFiredRef.current[activeShift.id] &&
+        isReminderDue(activeShift)
+      ) {
+        reminderFiredRef.current[activeShift.id] = true;
         setIsTransferDialogOpen(true);
         NotificationEventBus.emit({
           version: 1,
@@ -93,30 +103,17 @@ export default function HomePage() {
           timestamp: new Date().toISOString(),
         });
       }
+    };
+
+    checkAndTriggerReminder();
+
+    const interval = setInterval(() => {
+      setTick((t) => t + 1);
+      checkAndTriggerReminder();
     }, 1000);
+
     return () => clearInterval(interval);
   }, [activeShift]);
-
-  // Open transfer dialog automatically when reminder is due
-  useEffect(() => {
-    if (isMidShiftReminderDue && activeShift) {
-      const timer = setTimeout(() => {
-        setIsTransferDialogOpen(true);
-      }, 0);
-      NotificationEventBus.emit({
-        version: 1,
-        id: `shift-reminder-${activeShift.id}-${activeShift.reminderScheduledTime || activeShift.id}`,
-        type: "shift_reminder",
-        shiftId: activeShift.id,
-        title: "Halfway Through Your Shift",
-        body: `You are halfway through your shift in ${activeShift.department}. Confirm your department or record a transfer.`,
-        deepLink: "/home",
-        tag: `shift-reminder-${activeShift.id}`,
-        timestamp: new Date().toISOString(),
-      });
-      return () => clearTimeout(timer);
-    }
-  }, [isMidShiftReminderDue, activeShift]);
 
 
 
@@ -163,8 +160,7 @@ export default function HomePage() {
   const handleSaveMoodAndNotes = (mood: ShiftMood, notes?: string) => {
     const targetId = endingShiftId || activeShift?.id || todayShifts[0]?.id || previousActiveShift?.id || data.activeShiftId;
     if (targetId) {
-      endShift(targetId);
-      saveShiftReflection(targetId, mood, notes);
+      endShift(targetId, mood, notes);
       toast("Shift completed");
       setEndingShiftId(undefined);
     }
@@ -290,55 +286,77 @@ export default function HomePage() {
                   </Button>
                 </div>
 
-                <div className="space-y-2.5">
-                  {todayShifts.map((s) => (
-                    <div
-                      key={s.id}
-                      className="p-3.5 rounded-2xl bg-muted/20 border border-border/40 flex items-center justify-between gap-3"
-                    >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-sm text-foreground truncate">
+                <div className="space-y-3">
+                  {todayShifts.map((s) => {
+                    const durationSec = getShiftDurationForUI(s);
+                    const durationStr = formatHumanDurationFromSeconds(durationSec);
+
+                    return (
+                      <div
+                        key={s.id}
+                        className="p-4 rounded-2xl bg-card border border-border/80 space-y-3 shadow-2xs hover:shadow-xs transition-all"
+                      >
+                        {/* 1. Header: Shift Title & Hospital */}
+                        <div className="space-y-0.5">
+                          <h4 className="text-sm font-bold text-foreground tracking-tight">
                             {s.shiftName || `${s.department} Shift`}
-                          </span>
-                          <StatusBadge status={s.status} />
+                          </h4>
+                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+                            <Building2 className="h-3.5 w-3.5 text-primary shrink-0" />
+                            <span className="truncate max-w-[240px] sm:max-w-md">{s.hospital}</span>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono">
-                          <span>{s.scheduledStart} – {s.scheduledEnd}</span>
-                          <span>•</span>
-                          <span className="truncate">{s.hospital}</span>
+
+                        {/* 2. Metadata Block: Time & Duration */}
+                        <div className="flex items-center justify-between text-xs font-mono pt-2 border-t border-border/30">
+                          <div className="flex items-center gap-1.5 text-foreground font-bold">
+                            <Clock className="h-3.5 w-3.5 text-primary shrink-0" />
+                            <span>
+                              {s.actualStart || s.scheduledStart} → {s.actualEnd || s.scheduledEnd}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 text-muted-foreground font-semibold">
+                            <span>Duration</span>
+                            <span>•</span>
+                            <span className="text-primary font-bold">{durationStr}</span>
+                          </div>
+                        </div>
+
+                        {/* 3. Status Badge & Action Button Row */}
+                        <div className="flex items-center justify-between pt-1">
+                          <StatusBadge status={s.status} size="sm" />
+
+                          {s.status === "upcoming" && (
+                            <Button
+                              size="sm"
+                              onClick={() => handleStartShift(s.id)}
+                              className="h-8 px-3.5 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer shadow-2xs transition-all active:scale-95"
+                            >
+                              Start Shift
+                            </Button>
+                          )}
+
+                          {s.status === "active" && (
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={() => handleEndShift(s.id)}
+                              className="h-8 px-3.5 rounded-xl text-xs font-bold cursor-pointer shadow-2xs transition-all active:scale-95"
+                            >
+                              End Shift
+                            </Button>
+                          )}
+
+                          {s.status === "completed" && (
+                            <div className="flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>Shift Completed</span>
+                            </div>
+                          )}
                         </div>
                       </div>
-
-                      {s.status === "upcoming" && (
-                        <Button
-                          size="sm"
-                          onClick={() => handleStartShift(s.id)}
-                          className="h-8 rounded-xl text-xs font-bold bg-primary text-primary-foreground shrink-0 cursor-pointer"
-                        >
-                          Start Shift
-                        </Button>
-                      )}
-
-                      {s.status === "active" && (
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => handleEndShift(s.id)}
-                          className="h-8 rounded-xl text-xs font-bold shrink-0 cursor-pointer"
-                        >
-                          End Shift
-                        </Button>
-                      )}
-
-                      {s.status === "completed" && (
-                        <div className="flex items-center gap-1 text-xs font-bold text-emerald-500 shrink-0">
-                          <CheckCircle2 className="h-4 w-4" />
-                          <span>Done</span>
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}

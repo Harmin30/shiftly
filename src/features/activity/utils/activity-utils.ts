@@ -1,4 +1,5 @@
 import type { PersonalShift } from "@/lib/store/types";
+import { parseTimestampMs, formatExactWorkedDuration, getShiftDurationForUI } from "@/features/shifts/utils/shift-time-utils";
 
 export type TimeRange = "week" | "month";
 
@@ -67,14 +68,14 @@ export interface PeriodAnalytics {
   shiftAnalyticsMap: Map<string, ShiftAnalytics>;
 }
 
+import { formatHumanDurationFromSeconds } from "@/features/home/utils/time-utils";
+
 /**
- * Formats total minutes into "8h 12m" or "0h 00m"
+ * Formats total minutes into natural duration string ("6 hr", "6 hr 30 min", "45 min")
  */
 export function formatMinutesToString(totalMins: number): string {
-  if (totalMins <= 0) return "0h 00m";
-  const hours = Math.floor(totalMins / 60);
-  const mins = totalMins % 60;
-  return `${hours}h ${String(mins).padStart(2, "0")}m`;
+  if (totalMins <= 0) return "0 min";
+  return formatHumanDurationFromSeconds(totalMins * 60);
 }
 
 /**
@@ -110,34 +111,9 @@ export function computeShiftAnalytics(shift: PersonalShift): ShiftAnalytics {
 
     totalWorkedMinutes = Math.max(0, totalWorkedMinutes - (shift.breakMinutes || 0));
   }
-  // 2️⃣ Actual Start & End
-  else if (shift.actualStart && shift.actualEnd) {
-    const [sh, sm] = shift.actualStart.split(":").map(Number);
-    const [eh, em] = shift.actualEnd.split(":").map(Number);
-    if (!isNaN(sh) && !isNaN(sm) && !isNaN(eh) && !isNaN(em)) {
-      const startMins = sh * 60 + sm;
-      let endMins = eh * 60 + em;
-      if (endMins <= startMins) endMins += 24 * 60;
-      totalWorkedMinutes = Math.max(0, endMins - startMins - (shift.breakMinutes || 0));
-    }
-    departmentBreakdown[firstDepartment] = totalWorkedMinutes;
-  }
-  // 3️⃣ Scheduled Start & End
-  else if (shift.scheduledStart && shift.scheduledEnd) {
-    const parseTime12ToMins = (t12: string) => {
-      const match = t12.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-      if (!match) return 480;
-      let h = parseInt(match[1], 10);
-      const m = parseInt(match[2], 10);
-      const p = match[3].toUpperCase();
-      if (p === "PM" && h < 12) h += 12;
-      if (p === "AM" && h === 12) h = 0;
-      return h * 60 + m;
-    };
-    const sMins = parseTime12ToMins(shift.scheduledStart);
-    let eMins = parseTime12ToMins(shift.scheduledEnd);
-    if (eMins <= sMins) eMins += 24 * 60;
-    totalWorkedMinutes = Math.max(0, eMins - sMins - (shift.breakMinutes || 0));
+  // 2️⃣ Actual / Scheduled Fallback using Canonical Shift Duration Engine
+  else {
+    totalWorkedMinutes = Math.round(getShiftDurationForUI(shift) / 60);
     departmentBreakdown[firstDepartment] = totalWorkedMinutes;
   }
 
@@ -327,17 +303,21 @@ export function getDepartmentTimeline(shift: PersonalShift): DepartmentTimelineI
   return shift.segments.map((seg, idx) => {
     const isLast = idx === shift.segments!.length - 1;
     const isCurrent = isLast && shift.status === "active";
-    const startMs = new Date(seg.startTime).getTime();
-    const endMs = seg.endTime ? new Date(seg.endTime).getTime() : Date.now();
-    const mins = Math.max(0, Math.round((endMs - startMs) / (60 * 1000)));
+    const startMs = parseTimestampMs(seg.startTime, shift.date) || new Date(seg.startTime).getTime();
+    const endMs = seg.endTime
+      ? (parseTimestampMs(seg.endTime, shift.date) || new Date(seg.endTime).getTime())
+      : (shift.actualEnd ? (parseTimestampMs(shift.actualEnd, shift.date) || Date.now()) : Date.now());
+
+    const diffSec = Math.max(0, Math.floor((endMs - startMs) / 1000));
 
     return {
       id: seg.id,
       department: seg.department,
       startTime: formatIsoToTime12(seg.startTime, shift.actualStart || "Started"),
       endTime: isCurrent ? "Now" : formatIsoToTime12(seg.endTime, shift.actualEnd || "Ended"),
-      durationMinutes: mins,
-      formattedDuration: formatMinutesToString(mins),
+      durationSeconds: diffSec,
+      durationMinutes: Math.round(diffSec / 60),
+      formattedDuration: formatExactWorkedDuration(diffSec),
       isCurrent,
     };
   });

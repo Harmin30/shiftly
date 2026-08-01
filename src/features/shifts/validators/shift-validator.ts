@@ -1,5 +1,5 @@
 import type { PersonalShift } from "@/lib/store/types";
-import { parseTimeToMinutes } from "@/features/home/utils/time-utils";
+import { parseTimeToMinutes, doesShiftOverlap } from "@/features/shifts/utils/shift-time-utils";
 
 export interface ShiftFormData {
   date: string;
@@ -19,7 +19,7 @@ export interface ValidationResult {
  * Validates shift form input:
  * 1. Required field checks.
  * 2. Past time validation for today's date (start time must be in the future).
- * 3. Overlap detection against existing shifts on the same date.
+ * 3. Centralized overlap detection against existing active/upcoming shifts.
  */
 export function validateShiftForm(
   data: ShiftFormData,
@@ -73,32 +73,29 @@ export function validateShiftForm(
     }
   }
 
-  // Detect time overlap with existing shifts on the same date
+  // Centralized overlap detection against active and upcoming shifts
   if (startMin !== null && endMin !== null) {
-    let candidateEndMins = endMin;
-    if (candidateEndMins <= startMin) {
-      candidateEndMins += 24 * 60; // Overnight shift
-    }
+    const candidateShift: Partial<PersonalShift> = {
+      id: currentShiftId,
+      date: data.date,
+      hospital: data.hospital,
+      department: data.department,
+      shiftType: data.shiftType,
+      scheduledStart: data.scheduledStart,
+      scheduledEnd: data.scheduledEnd,
+      status: "upcoming",
+    };
 
-    const overlappingShift = existingShifts.find((s) => {
-      if (s.date !== data.date) return false;
-      if (s.id === currentShiftId) return false;
-      if (s.status === "cancelled") return false;
-
-      const sStartMin = parseTimeToMinutes(s.scheduledStart);
-      let sEndMin = parseTimeToMinutes(s.scheduledEnd);
-      if (sStartMin === null || sEndMin === null) return false;
-
-      if (sEndMin <= sStartMin) {
-        sEndMin += 24 * 60; // Overnight shift
-      }
-
-      // Check range overlap: [startA, endA) intersects [startB, endB)
-      return startMin < sEndMin && candidateEndMins > sStartMin;
-    });
+    const overlappingShift = existingShifts.find((existing) =>
+      doesShiftOverlap(existing, candidateShift)
+    );
 
     if (overlappingShift) {
-      errors.form = `This shift overlaps with an existing shift (${overlappingShift.scheduledStart} – ${overlappingShift.scheduledEnd}). Please choose a different time or edit the existing shift.`;
+      const nameLabel =
+        overlappingShift.shiftName ||
+        `${overlappingShift.shiftType.charAt(0).toUpperCase() + overlappingShift.shiftType.slice(1)} Shift`;
+      const timeLabel = `${overlappingShift.scheduledStart} – ${overlappingShift.scheduledEnd}`;
+      errors.form = `This shift overlaps with ${nameLabel} (${timeLabel}). Please choose another time.`;
     }
   }
 

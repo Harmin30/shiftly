@@ -1,13 +1,21 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import type { PersonalShift, ShiftMood } from "@/lib/store/types";
 import { Heading } from "@/components/typography/heading";
 import { Text } from "@/components/typography/text";
 import { Building2, Check } from "lucide-react";
 import { StatusBadge } from "./status-badge";
 import { ActionPanel } from "./action-panel";
-import { calculateWorkedDurationString } from "../utils/time-utils";
+import { formatHumanDurationFromSeconds } from "../utils/time-utils";
 import { getDepartmentTimeline } from "@/features/activity/utils/activity-utils";
+import {
+  getShiftStartMs,
+  getExpectedEndTimeMs,
+  formatTime12,
+  formatSmartWorkedDuration,
+  getShiftDurationForUI,
+} from "@/features/shifts/utils/shift-time-utils";
 
 const MOOD_MAP: Record<ShiftMood, { emoji: string; label: string }> = {
   great: { emoji: "😀", label: "Great Day" },
@@ -16,6 +24,53 @@ const MOOD_MAP: Record<ShiftMood, { emoji: string; label: string }> = {
   tough: { emoji: "😔", label: "Tough Day" },
   exhausting: { emoji: "😫", label: "Exhausting Shift" },
 };
+
+/**
+ * Isolated Live Shift Hero Timer subcomponent.
+ * Localizes 1-second interval ticks strictly to this component, preventing parent re-renders.
+ */
+function ActiveShiftLiveTimer({ shift }: { shift: PersonalShift }) {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const startMs = getShiftStartMs(shift);
+  const endMs = getExpectedEndTimeMs(shift);
+  const totalMs = Math.max(1, endMs - startMs);
+
+  const elapsedMs = Math.max(0, nowMs - startMs);
+  const elapsedSec = Math.floor(elapsedMs / 1000);
+  const progressRatio = Math.min(1, Math.max(0, elapsedMs / totalMs));
+  const progressPercent = (progressRatio * 100).toFixed(1);
+
+  const formattedWorkedDuration = formatSmartWorkedDuration(elapsedSec);
+
+  return (
+    <div className="rounded-2xl bg-primary/5 border border-primary/20 p-6 text-center space-y-4 relative overflow-hidden shadow-2xs">
+      <div className="space-y-1">
+        <span className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground/80 block">
+          LIVE SHIFT
+        </span>
+        <div className="text-4xl sm:text-5xl font-black font-mono tracking-tight text-primary transition-all duration-200 select-none">
+          {formattedWorkedDuration}
+        </div>
+      </div>
+
+      {/* Subtle thin progress bar (3.5px height) */}
+      <div className="w-full bg-primary/15 h-1 rounded-full overflow-hidden">
+        <div
+          className="bg-primary h-full rounded-full transition-all duration-1000 ease-linear"
+          style={{ width: `${progressPercent}%` }}
+        />
+      </div>
+    </div>
+  );
+}
 
 export interface CurrentShiftProps {
   shift: PersonalShift;
@@ -36,20 +91,32 @@ export function CurrentShift({
 }: CurrentShiftProps) {
   const status = shift.status === "on_break" ? "active" : shift.status;
 
-  const workedDuration = calculateWorkedDurationString(
-    shift.actualStart || shift.scheduledStart,
-    shift.actualEnd,
-    0
-  );
+  const durationSec = getShiftDurationForUI(shift);
+  const workedDuration = formatHumanDurationFromSeconds(durationSec);
 
   const timeline = getDepartmentTimeline(shift);
   const hasMultipleSegments = timeline.length > 1;
+
+  const startMs = getShiftStartMs(shift);
+  const endMs = getExpectedEndTimeMs(shift);
+  const expectedDurationLabel = formatHumanDurationFromSeconds(durationSec);
+
+  const checkedInLabel = shift.actualStart
+    ? (shift.actualStart.includes("T") ? formatTime12(startMs) : shift.actualStart)
+    : (shift.scheduledStart || "Started");
+  const expectedFinishLabel = formatTime12(endMs);
 
   return (
     <div className="rounded-3xl border border-border/60 bg-card p-6 shadow-sm hover:shadow-md hover:border-border/80 transition-all duration-300 space-y-5 relative overflow-hidden">
       {/* Top Header */}
       <div className="flex items-center justify-between gap-2 border-b border-border/40 pb-4">
-        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+          {status === "active" && (
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+            </span>
+          )}
           Current Shift
         </span>
         <StatusBadge status={status === "missed" || status === "cancelled" ? "upcoming" : status} />
@@ -110,17 +177,38 @@ export function CurrentShift({
           </div>
         )}
 
-        {/* Status-specific Timers */}
+        {/* Active Shift Layout */}
         {status === "active" && (
-          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-center sm:text-left space-y-1 transition-all duration-200 hover:bg-amber-500/15 hover:border-amber-500/30">
-            <Text variant="caption" className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-              Live Worked Duration
-            </Text>
-            <div className="text-4xl font-black font-mono tracking-tight text-foreground">
-              {workedDuration}
-            </div>
-            <div className="flex items-center justify-center sm:justify-start gap-2 text-xs font-mono text-muted-foreground pt-0.5">
-              <span>Check-In <strong>{shift.actualStart || "Started"}</strong></span>
+          <div className="space-y-4 pt-1">
+            {/* Hero Live Shift Timer & 3.5px Progress Bar */}
+            <ActiveShiftLiveTimer shift={shift} />
+
+            {/* 3-Column Secondary Info Row: Checked In | Expected Finish | Duration */}
+            <div className="grid grid-cols-3 gap-2 py-3 px-3.5 rounded-2xl bg-muted/20 border border-border/40 text-center sm:text-left">
+              <div>
+                <span className="text-[9px] font-extrabold uppercase tracking-wider text-muted-foreground/70 block">
+                  Checked In
+                </span>
+                <span className="text-xs font-mono font-bold text-foreground block pt-0.5 truncate">
+                  {checkedInLabel}
+                </span>
+              </div>
+              <div>
+                <span className="text-[9px] font-extrabold uppercase tracking-wider text-muted-foreground/70 block">
+                  Expected Finish
+                </span>
+                <span className="text-xs font-mono font-bold text-primary block pt-0.5 truncate">
+                  {expectedFinishLabel}
+                </span>
+              </div>
+              <div>
+                <span className="text-[9px] font-extrabold uppercase tracking-wider text-muted-foreground/70 block">
+                  Duration
+                </span>
+                <span className="text-xs font-mono font-bold text-foreground block pt-0.5 truncate">
+                  {expectedDurationLabel}
+                </span>
+              </div>
             </div>
           </div>
         )}

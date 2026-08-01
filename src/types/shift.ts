@@ -24,6 +24,7 @@ export interface PersonalShift {
   scheduledEnd: string;
   actualStart?: string;
   actualEnd?: string;
+  expectedEnd?: string;
   workedHours?: number;
   overtimeMinutes?: number;
   mood?: ShiftMood;

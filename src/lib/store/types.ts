@@ -23,6 +23,7 @@ export interface PersonalShift {
   scheduledEnd: string; // "08:00 PM" or "20:00"
   actualStart?: string;
   actualEnd?: string;
+  expectedEnd?: string;
   expectedDurationHours?: number;
   segments?: DepartmentSegment[];
   reminderScheduledTime?: string;

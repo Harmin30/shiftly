@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { Clock, ChevronDown, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Portal } from "./portal";
@@ -20,6 +20,9 @@ const PERIODS = ["AM", "PM"];
 /** Item height in pixels — every wheel row is this tall */
 const ITEM_H = 44;
 
+/** Number of phantom padding rows above and below items for smooth flicking */
+const PADDING = 3;
+
 function parseTime12(timeStr: string) {
   const match = timeStr.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
   if (!match) return { hour: "08", minute: "00", period: "AM" };
@@ -28,7 +31,18 @@ function parseTime12(timeStr: string) {
   return { hour: h, minute: match[2], period: match[3].toUpperCase() };
 }
 
-/** A single column — handles its own independent scroll & snap */
+/** Lightweight haptic trigger helper */
+function triggerHaptic() {
+  if (typeof window !== "undefined" && "navigator" in window && typeof navigator.vibrate === "function") {
+    try {
+      navigator.vibrate(10);
+    } catch {
+      // Ignore failure on unsupported devices or missing permissions
+    }
+  }
+}
+
+/** A single column — handles independent native momentum scroll & snap */
 function WheelColumn({
   items,
   selected,
@@ -39,81 +53,173 @@ function WheelColumn({
   onSelect: (v: string) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const ignoreScrollRef = useRef(false);
+  const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isUserInteractingRef = useRef(false);
+  const isProgrammaticScrollRef = useRef(false);
+  const lastSelectedRef = useRef(selected);
+  const mountedRef = useRef(false);
 
-  // How many phantom rows above/below to keep selected centered
-  const PADDING = 2;
-  const padded = [
-    ...Array(PADDING).fill(""),
-    ...items,
-    ...Array(PADDING).fill(""),
-  ];
+  // Keep padded list of items with top & bottom phantom rows
+  const padded = useMemo(
+    () => [...Array(PADDING).fill(""), ...items, ...Array(PADDING).fill("")],
+    [items]
+  );
 
-  // Scroll to selection without triggering our own listener
-  const scrollToSelected = (behavior: ScrollBehavior = "smooth") => {
+  // Handler executed when scrolling has completely settled
+  const handleScrollSettle = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
+
+    // Calculate item index corresponding to scroll position
+    const rawIdx = Math.round(el.scrollTop / ITEM_H) - 1;
+    const clampedIdx = Math.max(0, Math.min(rawIdx, items.length - 1));
+    const newValue = items[clampedIdx];
+
+    // If user scrolled into phantom buffer padding, smoothly snap back to nearest valid item
+    const targetScrollTop = (clampedIdx + 1) * ITEM_H;
+    if (Math.abs(el.scrollTop - targetScrollTop) > 1 && !isUserInteractingRef.current) {
+      isProgrammaticScrollRef.current = true;
+      el.scrollTo({ top: targetScrollTop, behavior: "smooth" });
+      setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+      }, 150);
+    }
+
+    if (newValue && newValue !== lastSelectedRef.current) {
+      lastSelectedRef.current = newValue;
+      triggerHaptic();
+      onSelect(newValue);
+    }
+  }, [items, onSelect]);
+
+  // Debounced scroll listener for 60 FPS uninhibited native scrolling
+  const onScroll = useCallback(() => {
+    if (isProgrammaticScrollRef.current) return;
+
+    if (scrollTimeoutRef.current) {
+      clearTimeout(scrollTimeoutRef.current);
+    }
+
+    scrollTimeoutRef.current = setTimeout(() => {
+      handleScrollSettle();
+    }, 100);
+  }, [handleScrollSettle]);
+
+  // Attach native scrollend listener for modern mobile browsers
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    const handleScrollEnd = () => {
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
+      }
+      handleScrollSettle();
+    };
+
+    el.addEventListener("scrollend", handleScrollEnd, { passive: true });
+    return () => {
+      el.removeEventListener("scrollend", handleScrollEnd);
+    };
+  }, [handleScrollSettle]);
+
+  // Sync scroll position when `selected` changes externally or on mount
+  useEffect(() => {
+    lastSelectedRef.current = selected;
+    if (isUserInteractingRef.current) return;
+
+    const el = scrollRef.current;
+    if (!el) return;
+
     const idx = items.indexOf(selected);
     if (idx === -1) return;
-    ignoreScrollRef.current = true;
-    el.scrollTo({ top: idx * ITEM_H, behavior });
-    setTimeout(() => { ignoreScrollRef.current = false; }, 400);
-  };
 
-  // On mount — instant jump; on external value change — smooth
-  const mountedRef = useRef(false);
-  useEffect(() => {
+    const targetScrollTop = (idx + 1) * ITEM_H;
+
+    // Only scroll if position is noticeably different to prevent interrupting momentum
+    if (Math.abs(el.scrollTop - targetScrollTop) > 2) {
+      isProgrammaticScrollRef.current = true;
+      const behavior = mountedRef.current ? "smooth" : "instant";
+      el.scrollTo({ top: targetScrollTop, behavior });
+      setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+      }, 200);
+    }
+
     if (!mountedRef.current) {
       mountedRef.current = true;
-      setTimeout(() => scrollToSelected("instant"), 30);
-    } else {
-      scrollToSelected("smooth");
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected]);
+  }, [selected, items]);
 
-  // Detect snap stop and update selection
-  const onScroll = () => {
-    if (ignoreScrollRef.current) return;
+  // Handle direct item click
+  const handleItemClick = (item: string, itemIdx: number) => {
+    if (!item) return;
     const el = scrollRef.current;
     if (!el) return;
-    const idx = Math.round(el.scrollTop / ITEM_H);
-    const clamped = Math.max(0, Math.min(idx, items.length - 1));
-    if (items[clamped] !== selected) {
-      onSelect(items[clamped]);
-    }
+
+    const targetScrollTop = (itemIdx + 1) * ITEM_H;
+    isProgrammaticScrollRef.current = true;
+    el.scrollTo({ top: targetScrollTop, behavior: "smooth" });
+    lastSelectedRef.current = item;
+    triggerHaptic();
+    onSelect(item);
+
+    setTimeout(() => {
+      isProgrammaticScrollRef.current = false;
+    }, 250);
   };
 
   return (
     <div className="relative flex-1 overflow-hidden">
-      {/* Top fade */}
+      {/* Top fade gradient */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-16 z-10 bg-gradient-to-b from-card via-card/80 to-transparent" />
-      {/* Bottom fade */}
+      {/* Bottom fade gradient */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 z-10 bg-gradient-to-t from-card via-card/80 to-transparent" />
 
       {/* Scrollable list */}
       <div
         ref={scrollRef}
         onScroll={onScroll}
-        onPointerDown={(e) => e.stopPropagation()}
-        onTouchStart={(e) => e.stopPropagation()}
+        onTouchStart={() => {
+          isUserInteractingRef.current = true;
+        }}
+        onTouchEnd={() => {
+          isUserInteractingRef.current = false;
+          if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
+          scrollTimeoutRef.current = setTimeout(handleScrollSettle, 90);
+        }}
+        onTouchCancel={() => {
+          isUserInteractingRef.current = false;
+        }}
+        onPointerDown={() => {
+          isUserInteractingRef.current = true;
+        }}
+        onPointerUp={() => {
+          isUserInteractingRef.current = false;
+          if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
+          scrollTimeoutRef.current = setTimeout(handleScrollSettle, 90);
+        }}
         className="h-full overflow-y-auto scrollbar-none touch-pan-y overscroll-contain snap-y snap-mandatory"
-        style={{ scrollPaddingTop: 0 }}
+        style={{
+          WebkitOverflowScrolling: "touch",
+          scrollBehavior: "smooth",
+        }}
       >
         {padded.map((item, i) => {
+          const itemIndex = i - PADDING;
           const isSelected = item === selected && item !== "";
           const isEmpty = item === "";
           return (
             <div
               key={`${item}-${i}`}
-              onClick={() => !isEmpty && onSelect(item)}
+              onClick={() => handleItemClick(item, itemIndex)}
               style={{ height: ITEM_H }}
               className={cn(
-                "flex items-center justify-center snap-center select-none transition-all duration-150",
-                isEmpty ? "pointer-events-none" : "cursor-pointer",
+                "flex items-center justify-center snap-center select-none transition-all duration-200 ease-out",
+                isEmpty ? "pointer-events-none opacity-0" : "cursor-pointer",
                 isSelected
-                  ? "text-primary font-bold text-lg scale-[1.04]"
-                  : "text-muted-foreground/50 font-medium text-sm"
+                  ? "text-primary font-bold text-lg scale-100 opacity-100"
+                  : "text-muted-foreground/45 font-medium text-sm scale-95 opacity-60 hover:opacity-80"
               )}
             >
               {item}

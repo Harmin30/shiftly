@@ -28,8 +28,9 @@ import { getLeavesAction, saveLeaveAction, deleteLeaveAction } from "@/app/actio
 import { getPreferencesAction, savePreferencesAction } from "@/app/actions/preferences";
 
 
-export type SyncState = "idle" | "updating" | "syncing" | "synced" | "offline" | "error";
+import { getShiftStartMs, getExpectedEndTimeMs, getShiftDurationMinutes } from "@/features/shifts/utils/shift-time-utils";
 
+export type SyncState = "idle" | "updating" | "syncing" | "synced" | "offline" | "error";
 
 export interface WorkJournalStoreContextType {
   data: WorkJournalData;
@@ -40,7 +41,7 @@ export interface WorkJournalStoreContextType {
     targetShiftIdOrOptions?: string | { department?: string; expectedDurationHours?: number },
     options?: { department?: string; expectedDurationHours?: number }
   ) => PersonalShift | undefined;
-  endShift: (shiftId?: string) => void;
+  endShift: (shiftId?: string, mood?: ShiftMood, notes?: string) => void;
   transferDepartment: (shiftId: string, newDepartment: string) => void;
   confirmCurrentDepartment: (shiftId: string) => void;
   saveShiftReflection: (shiftId: string, mood: ShiftMood, notes?: string) => void;
@@ -48,7 +49,7 @@ export interface WorkJournalStoreContextType {
   updateShift: (shiftId: string, updatedFields: Partial<PersonalShift>) => void;
   deleteShift: (shiftId: string) => void;
   // Aliases & shortcuts
-  checkOut: (shiftId?: string) => void;
+  checkOut: (shiftId?: string, mood?: ShiftMood, notes?: string) => void;
   setShiftMoodAndNotes: (shiftId: string, mood: ShiftMood, notes?: string) => void;
   // Leave operations
   addLeave: (newLeaveData: Omit<LeaveEntry, "id">) => void;
@@ -73,57 +74,11 @@ const WorkJournalStoreContext = createContext<WorkJournalStoreContextType | unde
 const adapter = new LocalStorageAdapter();
 
 export function parseShiftStartMs(shift: PersonalShift): number {
-  if (shift.actualStart && shift.date) {
-    const d = new Date(shift.actualStart).getTime();
-    if (!isNaN(d)) return d;
-  }
-  if (shift.date && shift.scheduledStart) {
-    const match = shift.scheduledStart.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
-    if (match) {
-      let hours = parseInt(match[1], 10);
-      const minutes = parseInt(match[2], 10);
-      const period = match[3] ? match[3].toUpperCase() : null;
-      if (period === "PM" && hours < 12) hours += 12;
-      if (period === "AM" && hours === 12) hours = 0;
-      const startDate = new Date(`${shift.date}T00:00:00`);
-      startDate.setHours(hours, minutes, 0, 0);
-      if (!isNaN(startDate.getTime())) return startDate.getTime();
-    }
-  }
-  return 0;
+  return getShiftStartMs(shift);
 }
 
 export function parseShiftEndMs(shift: PersonalShift): number {
-  const startMs = parseShiftStartMs(shift);
-  if (!startMs) return 0;
-
-  if (shift.scheduledStart && shift.scheduledEnd && shift.date) {
-    const matchStart = shift.scheduledStart.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
-    const matchEnd = shift.scheduledEnd.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
-    if (matchStart && matchEnd) {
-      let sH = parseInt(matchStart[1], 10);
-      const sM = parseInt(matchStart[2], 10);
-      const sP = matchStart[3] ? matchStart[3].toUpperCase() : null;
-      if (sP === "PM" && sH < 12) sH += 12;
-      if (sP === "AM" && sH === 12) sH = 0;
-
-      let eH = parseInt(matchEnd[1], 10);
-      const eM = parseInt(matchEnd[2], 10);
-      const eP = matchEnd[3] ? matchEnd[3].toUpperCase() : null;
-      if (eP === "PM" && eH < 12) eH += 12;
-      if (eP === "AM" && eH === 12) eH = 0;
-
-      const sMins = sH * 60 + sM;
-      let eMins = eH * 60 + eM;
-      if (eMins <= sMins) eMins += 24 * 60; // Overnight shift
-
-      const durationMs = (eMins - sMins) * 60 * 1000;
-      return startMs + durationMs;
-    }
-  }
-
-  const durationHours = shift.expectedDurationHours || 12;
-  return startMs + durationHours * 60 * 60 * 1000;
+  return getExpectedEndTimeMs(shift);
 }
 
 const DEFAULT_INITIAL_DATA: WorkJournalData = {
@@ -221,7 +176,32 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
 
           let updatedShifts = prev.shifts;
           if (shiftsRes.data) {
-            updatedShifts = shiftsRes.data;
+            const mergedMap = new Map<string, PersonalShift>();
+
+            // Process cloud database records while preserving local mood/notes if cloud record is empty
+            shiftsRes.data.forEach((cloudShift) => {
+              const localMatch = prev.shifts.find((s) => s.id === cloudShift.id);
+              if (localMatch) {
+                mergedMap.set(cloudShift.id, {
+                  ...cloudShift,
+                  mood: cloudShift.mood || localMatch.mood,
+                  notes: cloudShift.notes || localMatch.notes,
+                  actualEnd: cloudShift.actualEnd || localMatch.actualEnd,
+                  status: cloudShift.status === "completed" || localMatch.status === "completed" ? "completed" : cloudShift.status,
+                });
+              } else {
+                mergedMap.set(cloudShift.id, cloudShift);
+              }
+            });
+
+            // Retain local shifts not yet present in cloud payload
+            prev.shifts.forEach((localShift) => {
+              if (!mergedMap.has(localShift.id)) {
+                mergedMap.set(localShift.id, localShift);
+              }
+            });
+
+            updatedShifts = Array.from(mergedMap.values());
           }
 
           let updatedLeaves = prev.leaves;
@@ -314,12 +294,8 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
 
     // 2. Scenario A — Target shift exists
     if (targetShift && targetShift.status !== "completed") {
-      let derivedDuration = targetShift.expectedDurationHours || 12;
-      const startMs = parseShiftStartMs(targetShift);
-      const endMs = parseShiftEndMs(targetShift);
-      if (startMs && endMs && endMs > startMs) {
-        derivedDuration = Math.round((endMs - startMs) / (60 * 60 * 1000)) || derivedDuration;
-      }
+      const durationMins = getShiftDurationMinutes(targetShift);
+      const derivedDurationHours = parseFloat((durationMins / 60).toFixed(4));
 
       const initialSegment: DepartmentSegment = {
         id: crypto.randomUUID(),
@@ -331,9 +307,9 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
         ...targetShift,
         actualStart: timeStr,
         status: "active",
-        expectedDurationHours: derivedDuration,
+        expectedDurationHours: derivedDurationHours,
         segments: targetShift.segments && targetShift.segments.length > 0 ? targetShift.segments : [initialSegment],
-        reminderScheduledTime: calculateHalfwayReminderTime(nowIso, derivedDuration),
+        reminderScheduledTime: calculateHalfwayReminderTime(nowIso, derivedDurationHours),
       };
 
       setData((prev) => ({
@@ -390,13 +366,12 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     return newShift;
   };
 
-  // Periodic tick for shift auto-activation (upcoming -> active) and missed status (upcoming -> missed)
+  // Periodic check for shift auto-expiration (upcoming -> missed)
   useEffect(() => {
     if (!isHydrated || !data.shifts || data.shifts.length === 0) return;
 
     const checkShiftLifecycle = () => {
       const now = Date.now();
-      const hasActive = data.shifts.some((s) => s.status === "active");
       let updated = false;
 
       const nextShifts = data.shifts.map((s) => {
@@ -407,53 +382,26 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
 
         if (!startMs || !endMs) return s;
 
-        // 1. Shift window passed completely without starting -> mark "missed"
-        if (now >= endMs) {
+        // Shift window passed completely without manual check-in -> mark "missed"
+        if (now > endMs) {
           updated = true;
           return { ...s, status: "missed" as ShiftStatus };
-        }
-
-        // 2. Scheduled start time reached AND no other shift is active -> auto activate!
-        if (now >= startMs && now < endMs && !hasActive) {
-          updated = true;
-          const timeStr = formatDeterministicTime(new Date());
-          const nowIso = new Date().toISOString();
-          const derivedDuration = Math.round((endMs - startMs) / (60 * 60 * 1000)) || 12;
-          const initialSegment: DepartmentSegment = {
-            id: crypto.randomUUID(),
-            department: s.department,
-            startTime: nowIso,
-          };
-          return {
-            ...s,
-            actualStart: timeStr,
-            status: "active" as ShiftStatus,
-            expectedDurationHours: derivedDuration,
-            segments: s.segments && s.segments.length > 0 ? s.segments : [initialSegment],
-            reminderScheduledTime: calculateHalfwayReminderTime(nowIso, derivedDuration),
-          };
         }
 
         return s;
       });
 
       if (updated) {
-        const activeInNext = nextShifts.find((s) => s.status === "active");
-        setData((prev) => ({
-          ...prev,
-          shifts: nextShifts,
-          activeShiftId: activeInNext ? activeInNext.id : prev.activeShiftId,
-        }));
-        nextShifts.forEach((s) => saveShiftAction(s).catch(console.error));
+        setData((prev) => ({ ...prev, shifts: nextShifts }));
       }
     };
 
     checkShiftLifecycle();
-    const interval = setInterval(checkShiftLifecycle, 1000);
+    const interval = setInterval(checkShiftLifecycle, 60000); // Check every 60s
     return () => clearInterval(interval);
   }, [isHydrated, data.shifts]);
 
-  const endShift = (shiftId?: string) => {
+  const endShift = (shiftId?: string, mood?: ShiftMood, notes?: string) => {
     const targetId = shiftId || data.activeShiftId || data.shifts.find((s) => s.status === "active")?.id;
     if (!targetId) return;
 
@@ -472,9 +420,11 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
 
           updatedShift = {
             ...s,
-            actualEnd: timeStr,
+            actualEnd: s.actualEnd || timeStr,
             status: "completed",
             segments: updatedSegments,
+            mood: mood !== undefined ? mood : s.mood,
+            notes: notes !== undefined ? notes : s.notes,
           };
           return updatedShift;
         }
