@@ -2,17 +2,24 @@ import os
 import base64
 from PIL import Image
 
-master_path = "/Users/apple/.gemini/antigravity-ide/brain/075c77f9-4791-4e4a-8164-e742d6c80b75/media__1785557957326.jpg"
-
-if not os.path.exists(master_path):
-    raise FileNotFoundError(f"Master image not found at {master_path}")
-
-img = Image.open(master_path).convert("RGBA")
-print(f"Loaded master image from {master_path} (size: {img.size})")
-
 project_root = "/Users/apple/Desktop/shiftly"
 public_dir = os.path.join(project_root, "public")
 icons_dir = os.path.join(public_dir, "icons")
+
+# Primary master image stored directly in project repository
+master_path = os.path.join(public_dir, "app-icon-master.png")
+
+# Fallback to brain media artifact if project master file does not exist yet
+if not os.path.exists(master_path):
+    artifact_master = "/Users/apple/.gemini/antigravity-ide/brain/075c77f9-4791-4e4a-8164-e742d6c80b75/media__1785558755966.png"
+    if os.path.exists(artifact_master):
+        master_path = artifact_master
+
+if not os.path.exists(master_path):
+    raise FileNotFoundError(f"Master image file not found at {master_path}")
+
+img = Image.open(master_path).convert("RGBA")
+print(f"Loaded master logo from {master_path} (size: {img.size})")
 
 os.makedirs(icons_dir, exist_ok=True)
 
@@ -51,6 +58,12 @@ for dest_path, size in targets:
     resized.save(dest_path, "PNG")
     print(f"Generated {os.path.relpath(dest_path, project_root)} ({size[0]}x{size[1]})")
 
+# Save project copy as master logo file for repository
+project_master_copy = os.path.join(public_dir, "app-icon-master.png")
+if master_path != project_master_copy:
+    img.save(project_master_copy, "PNG")
+    print(f"Saved master logo copy to {os.path.relpath(project_master_copy, project_root)}")
+
 # Generate favicon.ico with multi-resolution sizes
 ico_path = os.path.join(public_dir, "favicon.ico")
 ico_img = img.resize((32, 32), Image.Resampling.LANCZOS)
@@ -71,5 +84,4 @@ with open(svg_path, "w", encoding="utf-8") as f:
     f.write(svg_content)
 print(f"Generated {os.path.relpath(svg_path, project_root)} (SVG vector wrapper)")
 
-console_msg = "All PWA icon assets generated cleanly from master uploaded image."
-print(console_msg)
+print("All PWA icon assets generated cleanly from master uploaded logo.")
