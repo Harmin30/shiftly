@@ -24,6 +24,8 @@ import {
   X,
 } from "lucide-react";
 import { PWAStatusCard } from "@/components/pwa/pwa-status-card";
+import { NotificationSettings } from "@/components/pwa/notification-settings";
+
 
 export default function ProfilePage() {
   const { data, updatePreferences } = useWorkJournalStore();
@@ -343,8 +345,12 @@ export default function ProfilePage() {
             </CardContent>
           </Card>
 
+          {/* Native PWA Notifications Section */}
+          <NotificationSettings />
+
           {/* PWA & Storage System Diagnostics Card */}
           <PWAStatusCard />
+
         </div>
       </ContentArea>
 

@@ -10,6 +10,8 @@ import { getPreferencesAction, savePreferencesAction } from "@/app/actions/prefe
 import type { UserPreferences } from "./types";
 import { normalizeDepartments } from "./types";
 import { calculateHalfwayReminderTime } from "@/lib/services/shift-reminder-service";
+import { NotificationEventBus } from "@/lib/pwa/notification-event-bus";
+
 
 export type SyncState = "idle" | "updating" | "syncing" | "synced" | "error" | "offline";
 
@@ -387,7 +389,19 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
 
     if (updatedShift) {
       saveShiftAction(updatedShift).catch(console.error);
+      NotificationEventBus.emit({
+        version: 1,
+        id: `shift-change-${updatedShift.id}-${Date.now()}`,
+        type: "shift_changed",
+        shiftId: updatedShift.id,
+        title: "Department Transferred",
+        body: `Your active shift was transferred to ${newDept}.`,
+        deepLink: "/home",
+        tag: `shift-change-${updatedShift.id}`,
+        timestamp: new Date().toISOString(),
+      });
     }
+
   };
 
   const saveShiftReflection = (shiftId: string, mood: ShiftMood, notes?: string) => {
@@ -445,6 +459,18 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     }));
 
     saveShiftAction(newShift).catch(console.error);
+    NotificationEventBus.emit({
+      version: 1,
+      id: `schedule-update-${newShift.id}-${Date.now()}`,
+      type: "schedule_updated",
+      shiftId: newShift.id,
+      title: "Schedule Updated",
+      body: `New shift scheduled for ${newShift.dateLabel || newShift.date} in ${newShift.department}.`,
+      deepLink: "/home",
+      tag: `schedule-update-${newShift.id}`,
+      timestamp: new Date().toISOString(),
+    });
+
   };
 
   const updateShift = (shiftId: string, updatedFields: Partial<PersonalShift>) => {

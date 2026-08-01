@@ -1,7 +1,7 @@
-// Shiftly v2 Production Workbox-Style Service Worker
-const CACHE_NAME = 'shiftly-v2-cache-v1';
-const STATIC_CACHE_NAME = 'shiftly-static-v1';
-const DATA_CACHE_NAME = 'shiftly-data-v1';
+// Shiftly v2 Production Service Worker with Native Push & Navigation Routing
+const CACHE_NAME = 'shiftly-v2-cache-v2';
+const STATIC_CACHE_NAME = 'shiftly-static-v2';
+const DATA_CACHE_NAME = 'shiftly-data-v2';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -44,17 +44,17 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // 1. Never cache non-GET requests or Google Auth / NextAuth / OAuth endpoints
+  // 1. Never cache non-GET requests or Auth endpoints
   if (
     request.method !== 'GET' ||
     url.pathname.startsWith('/api/auth') ||
     url.hostname.includes('google') ||
     url.hostname.includes('accounts.google.com')
   ) {
-    return; // Pass through to network strictly
+    return;
   }
 
-  // 2. Static Assets (JS, CSS, Fonts, Images, Icons) -> Cache First / Stale-While-Revalidate
+  // 2. Static Assets -> Cache First / Stale-While-Revalidate
   if (
     url.pathname.startsWith('/_next/static/') ||
     url.pathname.startsWith('/icons/') ||
@@ -68,7 +68,6 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.match(request).then((cachedResponse) => {
         if (cachedResponse) {
-          // Revalidate in background
           fetch(request)
             .then((networkResponse) => {
               if (networkResponse.status === 200) {
@@ -127,6 +126,67 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+});
+
+// Push Event Listener - Handle Native Push Notifications from Backend/VAPID
+self.addEventListener('push', (event) => {
+  let notificationData = {
+    title: 'Shiftly Update',
+    body: 'You have a new shift update.',
+    icon: '/icons/icon-192x192.png',
+    badge: '/favicon-32x32.png',
+    url: '/home',
+    tag: 'shiftly-notification',
+  };
+
+  if (event.data) {
+    try {
+      const payload = event.data.json();
+      notificationData = {
+        title: payload.title || notificationData.title,
+        body: payload.body || notificationData.body,
+        icon: payload.icon || notificationData.icon,
+        badge: payload.badge || notificationData.badge,
+        url: payload.deepLink || payload.url || notificationData.url,
+        tag: payload.tag || notificationData.tag,
+      };
+    } catch {
+      notificationData.body = event.data.text();
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(notificationData.title, {
+      body: notificationData.body,
+      icon: notificationData.icon,
+      badge: notificationData.badge,
+      tag: notificationData.tag,
+      data: { url: notificationData.url },
+    })
+  );
+});
+
+// Notification Click Listener - Focus Active Window & Deep Link Navigation
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/home';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          if (client.url.includes(targetUrl) || client.url.endsWith('/home')) {
+            client.navigate(targetUrl);
+            return client.focus();
+          }
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
+  );
 });
 
 // Client Message Listener (SKIP_WAITING & CLEAR_CACHE)

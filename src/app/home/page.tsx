@@ -19,6 +19,8 @@ import { useWorkJournalStore } from "@/lib/store";
 import type { ShiftMood } from "@/lib/store/types";
 import { formatDeterministicDateLabel } from "@/lib/utils";
 import { isReminderDue } from "@/lib/services/shift-reminder-service";
+import { NotificationEventBus } from "@/lib/pwa/notification-event-bus";
+
 
 import { Palmtree } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
@@ -63,6 +65,17 @@ export default function HomePage() {
       setTick((t) => t + 1);
       if (isReminderDue(activeShift)) {
         setIsTransferDialogOpen(true);
+        NotificationEventBus.emit({
+          version: 1,
+          id: `shift-reminder-${activeShift.id}-${activeShift.reminderScheduledTime || Date.now()}`,
+          type: "shift_reminder",
+          shiftId: activeShift.id,
+          title: "Halfway Through Your Shift",
+          body: `You are halfway through your shift in ${activeShift.department}. Confirm your department or record a transfer.`,
+          deepLink: "/home",
+          tag: `shift-reminder-${activeShift.id}`,
+          timestamp: new Date().toISOString(),
+        });
       }
     }, 1000);
     return () => clearInterval(interval);
@@ -73,7 +86,21 @@ export default function HomePage() {
   if (isMidShiftReminderDue && !prevReminderDue) {
     setPrevReminderDue(true);
     setIsTransferDialogOpen(true);
+    if (activeShift) {
+      NotificationEventBus.emit({
+        version: 1,
+        id: `shift-reminder-${activeShift.id}-${activeShift.reminderScheduledTime || Date.now()}`,
+        type: "shift_reminder",
+        shiftId: activeShift.id,
+        title: "Halfway Through Your Shift",
+        body: `You are halfway through your shift in ${activeShift.department}. Confirm your department or record a transfer.`,
+        deepLink: "/home",
+        tag: `shift-reminder-${activeShift.id}`,
+        timestamp: new Date().toISOString(),
+      });
+    }
   }
+
 
   const handleConfirmTransferDialog = () => {
     if (activeShift?.id) {
