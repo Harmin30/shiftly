@@ -722,7 +722,7 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
       id: `dev-reminder-${shiftId}-${Date.now()}`,
       type: "shift_reminder",
       shiftId,
-      title: "Halfway Through Your Shift (Dev Test)",
+      title: "🔔 Mid-Shift Check-in (Dev Test)",
       body: "Manual trigger: Confirm your current department or record a transfer.",
       deepLink: "/home",
       tag: `shift-reminder-${shiftId}`,

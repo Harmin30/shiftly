@@ -8,7 +8,6 @@ import { formatDeterministicDateLabel, formatDeterministicDateIso } from "@/lib/
 import type { ShiftMood } from "@/lib/store/types";
 
 import { isReminderDue } from "@/lib/services/shift-reminder-service";
-import { NotificationEventBus } from "@/lib/pwa/notification-event-bus";
 import { useToast } from "@/components/ui/toast";
 import {
   HomeHeader,
@@ -91,17 +90,6 @@ export default function HomePage() {
       ) {
         reminderFiredRef.current[activeShift.id] = true;
         setIsTransferDialogOpen(true);
-        NotificationEventBus.emit({
-          version: 1,
-          id: `shift-reminder-${activeShift.id}-${activeShift.reminderScheduledTime || Date.now()}`,
-          type: "shift_reminder",
-          shiftId: activeShift.id,
-          title: "Halfway Through Your Shift",
-          body: `You are halfway through your shift in ${activeShift.department}. Confirm your department or record a transfer.`,
-          deepLink: "/home",
-          tag: `shift-reminder-${activeShift.id}`,
-          timestamp: new Date().toISOString(),
-        });
       }
     };
 

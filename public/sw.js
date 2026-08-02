@@ -164,6 +164,7 @@ self.addEventListener('push', (event) => {
       data: { url: notificationData.url },
       renotify: false,
       requireInteraction: false,
+      silent: false,
       vibrate: [100, 50, 100],
     })
   );
