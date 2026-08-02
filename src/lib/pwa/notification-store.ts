@@ -141,6 +141,24 @@ class NotificationStoreManager {
     }
   }
 
+  public async subscribeDevice(): Promise<PushSubscription | null> {
+    if (typeof window === "undefined" || !PermissionManager.isSupported()) {
+      return null;
+    }
+
+    this.setState({ isRequesting: true });
+    try {
+      const sub = await PushManagerService.subscribeUser();
+      this.setState({ subscription: sub });
+      return sub;
+    } catch (err) {
+      console.warn("[NotificationStore] Push subscription retry failed:", err);
+      return null;
+    } finally {
+      this.setState({ isRequesting: false });
+    }
+  }
+
   public async sendTestNotification(): Promise<void> {
     this.setState({ isTesting: true });
     try {
@@ -155,6 +173,7 @@ export const NotificationStore = new NotificationStoreManager();
 
 export function useNotificationStore(): NotificationStoreState & {
   requestPermission: () => Promise<NotificationPermission>;
+  subscribeDevice: () => Promise<PushSubscription | null>;
   sendTestNotification: () => Promise<void>;
 } {
   const [state, setState] = useState<NotificationStoreState>(() => NotificationStore.getState());
@@ -168,6 +187,7 @@ export function useNotificationStore(): NotificationStoreState & {
   return {
     ...state,
     requestPermission: () => NotificationStore.requestPermission(),
+    subscribeDevice: () => NotificationStore.subscribeDevice(),
     sendTestNotification: () => NotificationStore.sendTestNotification(),
   };
 }

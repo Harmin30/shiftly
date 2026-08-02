@@ -15,7 +15,7 @@ import { useToast } from "@/components/ui/toast";
 export function NotificationSettings() {
   const { toast } = useToast();
   const { isHydrated } = useWorkJournalStore();
-  const { permission, subscription, isInitialized, requestPermission, sendTestNotification, isRequesting, isTesting } = useNotificationStore();
+  const { permission, subscription, isInitialized, requestPermission, subscribeDevice, sendTestNotification, isRequesting, isTesting } = useNotificationStore();
   const isReady = isHydrated && isInitialized;
   
   // Lazy state initializer for client & fallback defaults
@@ -28,6 +28,15 @@ export function NotificationSettings() {
       toast("Notifications enabled", { type: "success" });
     } else {
       toast("Permission denied", { type: "error" });
+    }
+  };
+
+  const handleSubscribeDevice = async () => {
+    const sub = await subscribeDevice();
+    if (sub) {
+      toast("Push subscription active", { type: "success" });
+    } else {
+      toast("Push subscription failed. Please check browser push settings.", { type: "error" });
     }
   };
 
@@ -160,38 +169,46 @@ export function NotificationSettings() {
       <CardContent className="space-y-4">
         {/* Enable Button (If disabled) */}
         {permission !== "granted" && (
-          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="text-xs text-amber-900 dark:text-amber-200">
-              <span className="font-semibold block">Notifications are disabled</span>
-              Turn on notifications so you never miss shift changes or mid-shift reminders.
+          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+            <div className="space-y-0.5 text-xs">
+              <span className="font-bold text-amber-950 dark:text-amber-300 block text-sm">
+                Notifications are disabled
+              </span>
+              <p className="text-amber-800 dark:text-amber-200/90 font-medium leading-relaxed">
+                Turn on notifications so you never miss shift changes or mid-shift reminders.
+              </p>
             </div>
             <Button
               onClick={handleEnableNotifications}
               disabled={isRequesting}
               size="sm"
-              className="text-xs bg-primary text-primary-foreground font-semibold rounded-xl gap-1.5 shrink-0 cursor-pointer"
+              className="text-xs bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl gap-1.5 shrink-0 cursor-pointer shadow-xs min-h-[38px] px-4 self-stretch sm:self-auto"
             >
-              <Bell className="w-3.5 h-3.5" />
-              Enable Notifications
+              <Bell className="w-4 h-4" />
+              {isRequesting ? "Enabling..." : "Enable Notifications"}
             </Button>
           </div>
         )}
 
         {/* Subscribe Device Recovery Button (If permission is granted but push subscription failed/missing) */}
         {permission === "granted" && !subscription && (
-          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="text-xs text-amber-900 dark:text-amber-200">
-              <span className="font-semibold block">Push subscription pending</span>
-              Permission is granted, but your device push endpoint needs setup.
+          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+            <div className="space-y-0.5 text-xs">
+              <span className="font-bold text-amber-950 dark:text-amber-300 block text-sm">
+                Push subscription pending
+              </span>
+              <p className="text-amber-800 dark:text-amber-200/90 font-medium leading-relaxed">
+                Permission is granted, but your device push endpoint needs setup.
+              </p>
             </div>
             <Button
-              onClick={handleEnableNotifications}
+              onClick={handleSubscribeDevice}
               disabled={isRequesting}
               size="sm"
-              className="text-xs bg-primary text-primary-foreground font-semibold rounded-xl gap-1.5 shrink-0 cursor-pointer"
+              className="text-xs bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl gap-1.5 shrink-0 cursor-pointer shadow-xs min-h-[38px] px-4 self-stretch sm:self-auto"
             >
-              <Bell className="w-3.5 h-3.5" />
-              Subscribe Device
+              <Bell className="w-4 h-4" />
+              {isRequesting ? "Subscribing..." : "Subscribe Device"}
             </Button>
           </div>
         )}

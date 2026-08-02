@@ -30,14 +30,15 @@ export class PushManagerService {
       let subscription = await registration.pushManager.getSubscription();
 
       if (!subscription) {
-        if (!PUBLIC_VAPID_KEY) {
+        const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || PUBLIC_VAPID_KEY;
+        if (!vapidKey) {
           console.error("[PushManager] NEXT_PUBLIC_VAPID_PUBLIC_KEY is not configured. Push subscription aborted.");
           return null;
         }
 
         let applicationServerKey: Uint8Array | undefined;
         try {
-          applicationServerKey = urlBase64ToUint8Array(PUBLIC_VAPID_KEY);
+          applicationServerKey = urlBase64ToUint8Array(vapidKey);
         } catch {
           console.error("[PushManager] VAPID key conversion failed — key may be malformed.");
           return null;
