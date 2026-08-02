@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { Bell, CheckCircle2, Send, BellOff, AlertCircle, PauseCircle } from "lucide-react";
+import { Bell, CheckCircle2, Send, BellOff, AlertCircle, AlertTriangle, PauseCircle } from "lucide-react";
 
 import { NotificationService, type NotificationPreferences } from "@/lib/pwa/notification-service";
 import { useNotificationStore } from "@/lib/pwa/notification-store";
@@ -192,26 +192,36 @@ export function NotificationSettings() {
           </div>
         )}
 
-        {/* Subscribe Device Recovery Button (If permission is granted but push subscription failed/missing) */}
+        {/* Subscribe Device Recovery Card — Apple HIG premium style */}
         {permission === "granted" && !subscription && (
-          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
-            <div className="space-y-0.5 text-xs">
-              <span className="font-bold text-amber-950 dark:text-amber-300 block text-sm">
-                Push subscription pending
-              </span>
-              <p className="text-amber-800 dark:text-amber-200/90 font-medium leading-relaxed">
-                Permission is granted, but your device push endpoint needs setup.
-              </p>
+          <div className="rounded-2xl overflow-hidden border border-amber-400/40 shadow-sm">
+            {/* Amber accent bar */}
+            <div className="h-1 w-full bg-gradient-to-r from-amber-400 via-amber-500 to-orange-400" />
+            <div className="p-4 bg-amber-50/80 dark:bg-amber-950/30 flex flex-col gap-4">
+              {/* Icon + Text row */}
+              <div className="flex items-start gap-3">
+                <div className="shrink-0 mt-0.5 w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/60 border border-amber-300/60 dark:border-amber-700/60 flex items-center justify-center shadow-xs">
+                  <AlertTriangle className="w-4.5 h-4.5 text-amber-600 dark:text-amber-400" strokeWidth={2.5} />
+                </div>
+                <div className="flex-1 space-y-1">
+                  <p className="text-sm font-bold tracking-tight text-amber-900 dark:text-amber-200 leading-snug">
+                    Push subscription pending
+                  </p>
+                  <p className="text-xs font-medium text-amber-700 dark:text-amber-300/90 leading-relaxed">
+                    Notification permission is granted, but this device has not yet registered a push endpoint. Tap below to activate real-time alerts.
+                  </p>
+                </div>
+              </div>
+              {/* CTA Button — full width on mobile, auto on desktop */}
+              <Button
+                onClick={handleSubscribeDevice}
+                disabled={isRequesting}
+                className="w-full sm:w-auto self-stretch sm:self-end bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold text-sm rounded-xl gap-2 shadow-sm min-h-[44px] px-5 transition-all duration-150 cursor-pointer"
+              >
+                <Bell className="w-4 h-4" />
+                {isRequesting ? "Activating push..." : "Activate Push Notifications"}
+              </Button>
             </div>
-            <Button
-              onClick={handleSubscribeDevice}
-              disabled={isRequesting}
-              size="sm"
-              className="text-xs bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl gap-1.5 shrink-0 cursor-pointer shadow-xs min-h-[38px] px-4 self-stretch sm:self-auto"
-            >
-              <Bell className="w-4 h-4" />
-              {isRequesting ? "Subscribing..." : "Subscribe Device"}
-            </Button>
           </div>
         )}
 

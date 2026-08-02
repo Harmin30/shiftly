@@ -37,7 +37,11 @@ export class PushManagerService {
       if (!subscription) {
         const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || PUBLIC_VAPID_KEY;
         if (!vapidKey) {
-          console.error("[PushManager] NEXT_PUBLIC_VAPID_PUBLIC_KEY is not configured. Push subscription aborted.");
+          const msg = "[PushManager] NEXT_PUBLIC_VAPID_PUBLIC_KEY is missing. " +
+            "Add it to Vercel Dashboard → Settings → Environment Variables. " +
+            "This is the root cause of push subscription failure in production.";
+          console.error(msg);
+          PushManagerService.lastError = "NEXT_PUBLIC_VAPID_PUBLIC_KEY not set in production environment";
           return null;
         }
 
