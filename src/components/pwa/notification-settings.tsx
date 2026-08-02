@@ -192,38 +192,30 @@ export function NotificationSettings() {
           </div>
         )}
 
-        {/* Subscribe Device Recovery Card — Clean Apple/Notion/Linear style */}
+        {/* Subscribe Device Recovery Card — Clean Shiftly Style */}
         {permission === "granted" && !subscription && (
-          <div className="p-6 rounded-[24px] bg-[#FFFDF8] dark:bg-amber-950/20 border border-[#F6D78B]/70 dark:border-amber-500/30 shadow-xs transition-all duration-150 animate-in fade-in-0 zoom-in-95">
-            {/* Header row: Icon + Title + Status Chip */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-amber-100/80 dark:bg-amber-900/50 border border-amber-200/80 dark:border-amber-700/50 flex items-center justify-center shrink-0">
-                  <Bell className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                </div>
-                <h3 className="text-[18px] font-semibold text-[#111827] dark:text-neutral-100 tracking-tight">
-                  Push subscription pending
-                </h3>
+          <div className="p-4 sm:p-5 rounded-2xl bg-card border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs transition-all duration-150">
+            <div className="flex items-start gap-3 space-y-0 text-xs">
+              <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5">
+                <Bell className="w-4 h-4" />
               </div>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/50 shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                Pending Setup
-              </span>
+              <div className="space-y-0.5">
+                <span className="font-semibold text-foreground block text-sm sm:text-base">
+                  Push subscription pending
+                </span>
+                <p className="text-muted-foreground font-normal leading-relaxed text-xs">
+                  Permission is granted, but your device push endpoint needs setup to receive reminders when the app is closed.
+                </p>
+              </div>
             </div>
-
-            {/* Body Description */}
-            <p className="mt-3 text-sm text-[#6B7280] dark:text-neutral-400 leading-relaxed max-w-xl">
-              Notifications are already allowed. This device just needs to complete push registration to receive shift reminders even when the app is closed.
-            </p>
-
-            {/* Primary Action Button — Shiftly Blue */}
             <Button
               onClick={handleSubscribeDevice}
               disabled={isRequesting}
-              className="mt-5 w-full h-[48px] rounded-[16px] bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-sm gap-2 shadow-xs cursor-pointer transition-all duration-150 active:scale-[0.99]"
+              size="sm"
+              className="text-xs bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white font-bold rounded-xl gap-1.5 shrink-0 cursor-pointer shadow-xs min-h-[38px] px-4 self-stretch sm:self-auto transition-all"
             >
               <Bell className="w-4 h-4" />
-              {isRequesting ? "Activating Push Notifications..." : "Activate Push Notifications"}
+              {isRequesting ? "Subscribing..." : "Subscribe Device"}
             </Button>
           </div>
         )}

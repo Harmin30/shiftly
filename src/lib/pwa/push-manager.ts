@@ -7,13 +7,24 @@ import { SubscriptionRepository } from "./subscription-repository";
 const PUBLIC_VAPID_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  // Sanitize: strip whitespace, newlines, and surrounding double/single quotes
+  const cleanStr = base64String.trim().replace(/^["']+|["']+$/g, "").trim();
+  const padding = "=".repeat((4 - (cleanStr.length % 4)) % 4);
+  const base64 = (cleanStr + padding).replace(/-/g, "+").replace(/_/g, "/");
   const rawData = window.atob(base64);
   const outputArray = new Uint8Array(rawData.length);
   for (let i = 0; i < rawData.length; ++i) {
     outputArray[i] = rawData.charCodeAt(i);
   }
+
+  // W3C Web Push & P-256 Spec: Must decode to exactly 65 bytes starting with uncompressed point format byte 0x04
+  if (outputArray.length !== 65 || outputArray[0] !== 0x04) {
+    const firstByteHex = outputArray[0] !== undefined ? `0x${outputArray[0].toString(16).padStart(2, "0")}` : "undefined";
+    throw new Error(
+      `VAPID public key must decode to a 65-byte P-256 key starting with 0x04 (got length ${outputArray.length}, byte[0]=${firstByteHex})`
+    );
+  }
+
   return outputArray;
 }
 
@@ -35,8 +46,8 @@ export class PushManagerService {
       let subscription = await registration.pushManager.getSubscription();
 
       if (!subscription) {
-        const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || PUBLIC_VAPID_KEY;
-        if (!vapidKey) {
+        const rawVapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || PUBLIC_VAPID_KEY;
+        if (!rawVapidKey) {
           const msg = "[PushManager] NEXT_PUBLIC_VAPID_PUBLIC_KEY is missing. " +
             "Add it to Vercel Dashboard → Settings → Environment Variables. " +
             "This is the root cause of push subscription failure in production.";
@@ -45,11 +56,23 @@ export class PushManagerService {
           return null;
         }
 
-        let applicationServerKey: Uint8Array | undefined;
+        const vapidKey = rawVapidKey.trim().replace(/^["']+|["']+$/g, "").trim();
+
+        if (process.env.NODE_ENV === "development") {
+          console.log("[PushManager] VAPID Key Debug:", {
+            length: vapidKey.length,
+            first10: vapidKey.substring(0, 10),
+            last10: vapidKey.substring(vapidKey.length - 10),
+          });
+        }
+
+        let applicationServerKey: Uint8Array;
         try {
           applicationServerKey = urlBase64ToUint8Array(vapidKey);
-        } catch {
-          console.error("[PushManager] VAPID key conversion failed — key may be malformed.");
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error("[PushManager] VAPID key conversion failed:", msg);
+          PushManagerService.lastError = `VAPID key error: ${msg}`;
           return null;
         }
 
