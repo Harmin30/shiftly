@@ -141,19 +141,21 @@ class NotificationStoreManager {
     }
   }
 
-  public async subscribeDevice(): Promise<PushSubscription | null> {
+  public async subscribeDevice(existingRegistration?: ServiceWorkerRegistration): Promise<{ subscription: PushSubscription | null; error?: string }> {
     if (typeof window === "undefined" || !PermissionManager.isSupported()) {
-      return null;
+      return { subscription: null, error: "Web Push not supported in this browser" };
     }
 
     this.setState({ isRequesting: true });
     try {
-      const sub = await PushManagerService.subscribeUser();
+      const sub = await PushManagerService.subscribeUser(existingRegistration);
       this.setState({ subscription: sub });
-      return sub;
+      const error = sub ? undefined : (PushManagerService.lastError || "Subscription creation failed");
+      return { subscription: sub, error };
     } catch (err) {
       console.warn("[NotificationStore] Push subscription retry failed:", err);
-      return null;
+      const errorMessage = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+      return { subscription: null, error: errorMessage };
     } finally {
       this.setState({ isRequesting: false });
     }
@@ -173,7 +175,7 @@ export const NotificationStore = new NotificationStoreManager();
 
 export function useNotificationStore(): NotificationStoreState & {
   requestPermission: () => Promise<NotificationPermission>;
-  subscribeDevice: () => Promise<PushSubscription | null>;
+  subscribeDevice: (existingRegistration?: ServiceWorkerRegistration) => Promise<{ subscription: PushSubscription | null; error?: string }>;
   sendTestNotification: () => Promise<void>;
 } {
   const [state, setState] = useState<NotificationStoreState>(() => NotificationStore.getState());
@@ -187,7 +189,7 @@ export function useNotificationStore(): NotificationStoreState & {
   return {
     ...state,
     requestPermission: () => NotificationStore.requestPermission(),
-    subscribeDevice: () => NotificationStore.subscribeDevice(),
+    subscribeDevice: (reg?: ServiceWorkerRegistration) => NotificationStore.subscribeDevice(reg),
     sendTestNotification: () => NotificationStore.sendTestNotification(),
   };
 }

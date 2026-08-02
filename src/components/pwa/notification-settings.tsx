@@ -32,11 +32,13 @@ export function NotificationSettings() {
   };
 
   const handleSubscribeDevice = async () => {
-    const sub = await subscribeDevice();
-    if (sub) {
+    const res = await subscribeDevice();
+    if (res.subscription) {
       toast("Push subscription active", { type: "success" });
     } else {
-      toast("Push subscription failed. Please check browser push settings.", { type: "error" });
+      const msg = res.error || "Subscription creation failed";
+      console.error("[NotificationSettings] Push subscription failed:", msg);
+      toast(`Push subscription failed: ${msg}`, { type: "error" });
     }
   };
 

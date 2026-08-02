@@ -19,14 +19,19 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 
 export class PushManagerService {
   /** Subscribe browser to Web Push notifications & persist subscription in DB */
-  public static async subscribeUser(): Promise<PushSubscription | null> {
+  public static async subscribeUser(existingRegistration?: ServiceWorkerRegistration): Promise<PushSubscription | null> {
     if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
       console.warn("[PushManager] Web Push is not supported in this browser.");
       return null;
     }
 
     try {
-      const registration = await navigator.serviceWorker.ready;
+      const registration = existingRegistration || (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.ready);
+      if (!registration) {
+        console.error("[PushManager] Service Worker registration not found.");
+        return null;
+      }
+
       let subscription = await registration.pushManager.getSubscription();
 
       if (!subscription) {
@@ -49,6 +54,10 @@ export class PushManagerService {
           applicationServerKey: applicationServerKey as unknown as BufferSource,
         });
 
+        if (subscription) {
+          console.log("PushSubscription created successfully.");
+          console.log("Endpoint:", subscription.endpoint);
+        }
       }
 
       if (subscription) {
@@ -76,11 +85,21 @@ export class PushManagerService {
       }
 
       return subscription;
-    } catch (err) {
-      console.error("[PushManager] Push subscription failed:", err);
+    } catch (err: unknown) {
+      const error = err as DOMException | Error;
+      console.error("[PushManager] Push subscription failed:", {
+        name: error?.name || "UnknownError",
+        message: error?.message || String(err),
+        stack: error?.stack,
+        file: "src/lib/pwa/push-manager.ts",
+        line: 47,
+      });
+      PushManagerService.lastError = error?.message ? `${error.name}: ${error.message}` : String(err);
       return null;
     }
   }
+
+  public static lastError: string | null = null;
 
   /** Unsubscribe from Web Push & remove from DB */
   public static async unsubscribeUser(): Promise<boolean> {
