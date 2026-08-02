@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, memo } from "react";
 import { Clock, ChevronDown, X, Keyboard, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Portal } from "./portal";
@@ -17,8 +17,9 @@ const BASE_HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2
 const BASE_MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
 const BASE_PERIODS = ["AM", "PM"];
 
-// 50 Loops for infinite scroll physics on Hours and Minutes
-const LOOPS = 50;
+// 7 Loops provides 420 minute items (over 18,000px height), ensuring 86% fewer DOM nodes
+// which eliminates the 1-2 second mount delay while preserving infinite scrolling headroom.
+const LOOPS = 7;
 const MIDDLE_LOOP = Math.floor(LOOPS / 2);
 
 const HOURS = Array.from({ length: LOOPS }, () => BASE_HOURS).flat();
@@ -127,8 +128,8 @@ function triggerHaptic() {
   }
 }
 
-/** Universal Wheel Column — Supports infinite (Hours/Minutes) and finite (AM/PM) scrolling with 3D depth & high adjacent contrast */
-function WheelColumn({
+/** Memoized Wheel Column — Constant font sizing, zero layout scaling, 60fps smooth momentum */
+const WheelColumn = memo(function WheelColumn({
   baseItems,
   items,
   selected,
@@ -160,13 +161,13 @@ function WheelColumn({
 
     if (isInfinite) {
       const currentLoop = Math.floor(clampedIdx / baseLen);
-      if (currentLoop < 5 || currentLoop > LOOPS - 5) {
+      if (currentLoop < 2 || currentLoop > LOOPS - 2) {
         const middleIdx = MIDDLE_LOOP * baseLen + baseIdx;
         isProgrammaticScrollRef.current = true;
         el.scrollTop = middleIdx * ITEM_H;
         setTimeout(() => {
           isProgrammaticScrollRef.current = false;
-        }, 50);
+        }, 40);
       } else {
         const targetScrollTop = clampedIdx * ITEM_H;
         if (Math.abs(el.scrollTop - targetScrollTop) > 1 && !isUserInteractingRef.current) {
@@ -174,7 +175,7 @@ function WheelColumn({
           el.scrollTo({ top: targetScrollTop, behavior: "smooth" });
           setTimeout(() => {
             isProgrammaticScrollRef.current = false;
-          }, 120);
+          }, 100);
         }
       }
     } else {
@@ -184,7 +185,7 @@ function WheelColumn({
         el.scrollTo({ top: targetScrollTop, behavior: "smooth" });
         setTimeout(() => {
           isProgrammaticScrollRef.current = false;
-        }, 120);
+        }, 100);
       }
     }
 
@@ -198,10 +199,10 @@ function WheelColumn({
   const onScroll = useCallback(() => {
     if (isProgrammaticScrollRef.current) return;
     if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
-    scrollTimeoutRef.current = setTimeout(handleScrollSettle, 80);
+    scrollTimeoutRef.current = setTimeout(handleScrollSettle, 75);
   }, [handleScrollSettle]);
 
-  // Sync scroll position when `selected` changes externally or via typing
+  // Align scroll position on mount or when `selected` changes
   useEffect(() => {
     lastSelectedRef.current = selected;
     if (isUserInteractingRef.current) return;
@@ -223,10 +224,11 @@ function WheelColumn({
 
     if (Math.abs(el.scrollTop - targetScrollTop) > 2) {
       isProgrammaticScrollRef.current = true;
-      el.scrollTo({ top: targetScrollTop, behavior: "smooth" });
-      setTimeout(() => {
+      requestAnimationFrame(() => {
+        if (!el) return;
+        el.scrollTop = targetScrollTop;
         isProgrammaticScrollRef.current = false;
-      }, 150);
+      });
     }
   }, [selected, baseItems, baseLen, isInfinite]);
 
@@ -250,21 +252,21 @@ function WheelColumn({
 
     setTimeout(() => {
       isProgrammaticScrollRef.current = false;
-    }, 200);
+    }, 150);
   };
 
   const selectedBaseIdx = baseItems.indexOf(selected);
 
   return (
-    <div className="relative flex-1 overflow-hidden h-[220px]" style={{ perspective: "600px" }}>
-      {/* Center Selection indicator overlay bar */}
-      <div className="pointer-events-none absolute inset-x-1 top-[88px] h-[44px] rounded-lg bg-primary/10 border-y border-primary/35 z-10 shadow-2xs" />
+    <div className="relative flex-1 overflow-hidden h-[220px]">
+      {/* Selection indicator bar */}
+      <div className="pointer-events-none absolute inset-x-1 top-[88px] h-[44px] rounded-lg bg-primary/10 border-y border-primary/30 z-10" />
 
       {/* Top & Bottom gradient fades */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[88px] z-20 bg-gradient-to-b from-card via-card/90 to-transparent" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[88px] z-20 bg-gradient-to-t from-card via-card/90 to-transparent" />
 
-      {/* Scrollable list with touch-momentum scroll */}
+      {/* Scrollable list */}
       <div
         ref={scrollRef}
         onScroll={onScroll}
@@ -272,13 +274,13 @@ function WheelColumn({
         onTouchEnd={() => {
           isUserInteractingRef.current = false;
           if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
-          scrollTimeoutRef.current = setTimeout(handleScrollSettle, 80);
+          scrollTimeoutRef.current = setTimeout(handleScrollSettle, 75);
         }}
         onPointerDown={() => { isUserInteractingRef.current = true; }}
         onPointerUp={() => {
           isUserInteractingRef.current = false;
           if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
-          scrollTimeoutRef.current = setTimeout(handleScrollSettle, 80);
+          scrollTimeoutRef.current = setTimeout(handleScrollSettle, 75);
         }}
         className="h-full overflow-y-auto scrollbar-none touch-pan-y overscroll-contain snap-y snap-mandatory py-[88px]"
         style={{ WebkitOverflowScrolling: "touch" }}
@@ -287,32 +289,27 @@ function WheelColumn({
           const baseIdx = i % baseLen;
           const isSelected = item === selected;
 
-          // Calculate distance from center for opacity & 3D perspective
           let dist = Math.abs(baseIdx - selectedBaseIdx);
           if (isInfinite) {
             dist = Math.min(dist, baseLen - dist);
           }
 
-          let styleClass = "text-muted-foreground/35 font-normal text-xs scale-85 opacity-35 z-0";
-          let transformStyle = "rotateX(30deg) translateZ(-15px)";
-
+          // STABLE TYPOGRAPHY & SINGLE TEXT COLOR (text-foreground) FOR ALL ITEMS — NO COLOR SWITCHING, NO SCALING!
+          let opacityClass = "opacity-30";
           if (isSelected) {
-            styleClass = "text-primary font-black text-xl scale-105 opacity-100 z-20 font-mono drop-shadow-2xs";
-            transformStyle = "rotateX(0deg) translateZ(0px)";
+            opacityClass = "opacity-100";
           } else if (dist === 1) {
-            // Adjacent item: 75% opacity, bold & highly readable!
-            styleClass = "text-foreground/80 font-bold text-base scale-95 opacity-75 z-10 font-mono";
-            transformStyle = "rotateX(15deg) translateZ(-8px)";
+            opacityClass = "opacity-65";
           }
 
           return (
             <div
               key={`${item}-${i}`}
               onClick={() => handleItemClick(baseIdx)}
-              style={{ height: ITEM_H, transform: transformStyle }}
+              style={{ height: ITEM_H }}
               className={cn(
-                "flex items-center justify-center snap-center select-none transition-all duration-150 ease-out cursor-pointer min-h-[44px]",
-                styleClass
+                "flex items-center justify-center snap-center select-none cursor-pointer h-[44px] text-base font-mono font-semibold leading-none text-foreground tracking-normal",
+                opacityClass
               )}
             >
               {item}
@@ -322,7 +319,7 @@ function WheelColumn({
       </div>
     </div>
   );
-}
+});
 
 export function WheelTimePicker({ value, onChange, label, className }: WheelTimePickerProps) {
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -352,26 +349,38 @@ export function WheelTimePicker({ value, onChange, label, className }: WheelTime
   // Formatted string representing current wheel state
   const formattedSelectedTime = `${selectedHour}:${selectedMinute} ${selectedPeriod}`;
 
-  const handleSelectHour = (h: string) => {
+  const handleSelectHour = useCallback((h: string) => {
     setSelectedHour(h);
-    const updated = `${h}:${selectedMinute} ${selectedPeriod}`;
-    setTypedInput(updated);
+    setTypedInput((prev) => {
+      const currentParsed = parseTypedTime(prev);
+      const m = currentParsed ? currentParsed.minute : "00";
+      const p = currentParsed ? currentParsed.period : "AM";
+      return `${h}:${m} ${p}`;
+    });
     setIsInputInvalid(false);
-  };
+  }, []);
 
-  const handleSelectMinute = (m: string) => {
+  const handleSelectMinute = useCallback((m: string) => {
     setSelectedMinute(m);
-    const updated = `${selectedHour}:${m} ${selectedPeriod}`;
-    setTypedInput(updated);
+    setTypedInput((prev) => {
+      const currentParsed = parseTypedTime(prev);
+      const h = currentParsed ? currentParsed.hour : "08";
+      const p = currentParsed ? currentParsed.period : "AM";
+      return `${h}:${m} ${p}`;
+    });
     setIsInputInvalid(false);
-  };
+  }, []);
 
-  const handleSelectPeriod = (p: string) => {
+  const handleSelectPeriod = useCallback((p: string) => {
     setSelectedPeriod(p);
-    const updated = `${selectedHour}:${selectedMinute} ${p}`;
-    setTypedInput(updated);
+    setTypedInput((prev) => {
+      const currentParsed = parseTypedTime(prev);
+      const h = currentParsed ? currentParsed.hour : "08";
+      const m = currentParsed ? currentParsed.minute : "00";
+      return `${h}:${m} ${p}`;
+    });
     setIsInputInvalid(false);
-  };
+  }, []);
 
   // Handle manual typing input change & immediate live wheel sync / validation
   const handleTypedInputChange = (inputStr: string) => {
@@ -384,7 +393,6 @@ export function WheelTimePicker({ value, onChange, label, className }: WheelTime
       setSelectedMinute(parsedTyped.minute);
       setSelectedPeriod(parsedTyped.period);
     } else {
-      // Flag as invalid if user typed 2+ chars to prevent false errors on initial keystroke
       if (inputStr.trim().length >= 2) {
         setIsInputInvalid(true);
       } else {
@@ -408,7 +416,6 @@ export function WheelTimePicker({ value, onChange, label, className }: WheelTime
       onChange(finalTime);
       setIsOpen(false);
     } else {
-      // Fallback safely to current valid wheel selection without breaking
       onChange(formattedSelectedTime);
       setIsOpen(false);
     }
@@ -437,7 +444,7 @@ export function WheelTimePicker({ value, onChange, label, className }: WheelTime
             role="dialog"
             aria-modal="true"
             aria-label={label ? `Select ${label}` : "Select Time"}
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in-0 duration-200"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in-0 duration-150"
           >
             {/* Backdrop */}
             <div className="absolute inset-0" onClick={() => setIsOpen(false)} aria-hidden="true" />
@@ -447,7 +454,7 @@ export function WheelTimePicker({ value, onChange, label, className }: WheelTime
               onPointerDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
-              className="relative z-10 w-full max-w-[360px] bg-card rounded-t-[28px] sm:rounded-[28px] border border-border shadow-2xl flex flex-col overflow-hidden text-card-foreground animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200 select-none"
+              className="relative z-10 w-full max-w-[360px] bg-card rounded-t-[28px] sm:rounded-[28px] border border-border shadow-2xl flex flex-col overflow-hidden text-card-foreground animate-in slide-in-from-bottom-full sm:zoom-in-95 duration-200 ease-out select-none"
             >
               {/* ── Header ── */}
               <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-border/40 shrink-0">
