@@ -189,6 +189,7 @@ export default function HomePage() {
   }
 
   const primaryShift = activeShift || todayShifts.find((s) => s.status === "upcoming") || todayShifts[0];
+  const hasRemainingScheduledShiftToday = todayShifts.some((s) => s.status === "upcoming");
 
   return (
     <AppShell>
@@ -252,6 +253,8 @@ export default function HomePage() {
                 onCheckIn={() => handleStartShift(primaryShift.id)}
                 onCheckOut={() => handleEndShift(primaryShift.id)}
                 onOpenMoodSheet={() => setIsMoodSheetOpen(true)}
+                onStartAnotherShift={() => setIsStartShiftSheetOpen(true)}
+                hasRemainingScheduledShiftToday={hasRemainingScheduledShiftToday}
               />
             )}
 

@@ -137,6 +137,8 @@ export function ScheduleShiftDialog({
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
   // Sync state when dialog opens or initialShift changes
   const [prevSync, setPrevSync] = useState({ isOpen, initialShift, defaultDate, defaultHospital, primaryDept });
   if (
@@ -148,6 +150,7 @@ export function ScheduleShiftDialog({
       prevSync.primaryDept !== primaryDept)
   ) {
     setPrevSync({ isOpen, initialShift, defaultDate, defaultHospital, primaryDept });
+    setIsSubmitting(false);
     if (initialShift) {
       setDate(initialShift.date);
       setHospital(initialShift.hospital || defaultHospital);
@@ -187,9 +190,10 @@ export function ScheduleShiftDialog({
     setScheduledEnd(newEnd12);
   };
 
-  const handleSubmit = () => {
-    const formData: ShiftFormData = {
+  const handleSubmit = async () => {
+    if (isSubmitting) return;
 
+    const formData: ShiftFormData = {
       date,
       hospital: hospital || defaultHospital,
       department: department || defaultDepartment,
@@ -206,27 +210,28 @@ export function ScheduleShiftDialog({
     }
 
     setErrors({});
+    setIsSubmitting(true);
 
-    if (isEditMode && initialShift && onUpdate) {
-      onUpdate(initialShift.id, {
-        date,
-        hospital: formData.hospital,
-        department: formData.department,
-        shiftType: formData.shiftType,
-        shiftName: `${formData.shiftType.charAt(0).toUpperCase() + formData.shiftType.slice(1)} Shift`,
-        scheduledStart: formData.scheduledStart,
-        scheduledEnd: formData.scheduledEnd,
-      });
-      setToastMessage("Shift updated successfully");
-    } else {
-      onSchedule(formData);
-      setToastMessage("Shift scheduled successfully");
-    }
-
-    setTimeout(() => {
-      setToastMessage(null);
+    try {
+      if (isEditMode && initialShift && onUpdate) {
+        await onUpdate(initialShift.id, {
+          date,
+          hospital: formData.hospital,
+          department: formData.department,
+          shiftType: formData.shiftType,
+          shiftName: `${formData.shiftType.charAt(0).toUpperCase() + formData.shiftType.slice(1)} Shift`,
+          scheduledStart: formData.scheduledStart,
+          scheduledEnd: formData.scheduledEnd,
+        });
+      } else {
+        await onSchedule(formData);
+      }
       onClose();
-    }, 1000);
+    } catch (err) {
+      console.error("Error saving shift:", err);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -392,10 +397,10 @@ export function ScheduleShiftDialog({
           <Button
             type="button"
             onClick={handleSubmit}
-            disabled={departments.length === 0}
+            disabled={departments.length === 0 || isSubmitting}
             className="h-11 min-h-[44px] px-6 rounded-2xl font-bold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm transition-all active:scale-[0.98] cursor-pointer text-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isEditMode ? "Save Changes" : "Schedule Shift"}
+            {isSubmitting ? "Saving..." : isEditMode ? "Save Changes" : "Schedule Shift"}
           </Button>
         </div>
       </div>

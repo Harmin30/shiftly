@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import type { PersonalShift, ShiftMood } from "@/lib/store/types";
 import { Heading } from "@/components/typography/heading";
 import { Text } from "@/components/typography/text";
-import { Building2, Check } from "lucide-react";
+import { Building2, Check, Play } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { StatusBadge } from "./status-badge";
 import { ActionPanel } from "./action-panel";
 import { formatHumanDurationFromSeconds } from "../utils/time-utils";
@@ -69,6 +70,8 @@ export interface CurrentShiftProps {
   onStartShift?: () => void;
   onEndShift?: () => void;
   onOpenMoodSheet?: () => void;
+  onStartAnotherShift?: () => void;
+  hasRemainingScheduledShiftToday?: boolean;
 }
 
 export function CurrentShift({
@@ -78,6 +81,8 @@ export function CurrentShift({
   onStartShift,
   onEndShift,
   onOpenMoodSheet,
+  onStartAnotherShift,
+  hasRemainingScheduledShiftToday = false,
 }: CurrentShiftProps) {
   const status = shift.status === "on_break" ? "active" : shift.status;
 
@@ -266,6 +271,20 @@ export function CurrentShift({
                   <span className="text-primary font-bold group-hover:translate-x-0.5 transition-transform">Log Mood →</span>
                 </button>
               )
+            )}
+
+            {/* Start Another Shift CTA: Shown when last shift of today is completed & no scheduled shift remains */}
+            {onStartAnotherShift && !hasRemainingScheduledShiftToday && (
+              <div className="pt-2">
+                <Button
+                  size="lg"
+                  onClick={onStartAnotherShift}
+                  className="w-full h-12 min-h-[48px] rounded-2xl font-bold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm transition-all active:scale-[0.98] text-base cursor-pointer gap-2"
+                >
+                  <Play className="h-5 w-5 fill-current" />
+                  <span>Start Another Shift</span>
+                </Button>
+              </div>
             )}
           </div>
         )}
