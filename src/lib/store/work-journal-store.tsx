@@ -35,6 +35,7 @@ export type SyncState = "idle" | "updating" | "syncing" | "synced" | "offline" |
 export interface WorkJournalStoreContextType {
   data: WorkJournalData;
   isHydrated: boolean;
+  isInitialSyncComplete: boolean;
   syncStatus: SyncState;
   // Shift operations
   startShift: (
@@ -101,6 +102,7 @@ const DEFAULT_INITIAL_DATA: WorkJournalData = {
 export function WorkJournalProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<WorkJournalData>(DEFAULT_INITIAL_DATA);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
+  const [isInitialSyncComplete, setIsInitialSyncComplete] = useState<boolean>(false);
   const [syncStatus, setSyncStatus] = useState<SyncState>("updating");
   const syncedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isInitialSyncRef = useRef<boolean>(true);
@@ -140,17 +142,17 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     }, 0);
 
     const syncFromCloud = async () => {
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        setSyncStatus("offline");
-        return;
-      }
       try {
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          setSyncStatus("offline");
+          return;
+        }
+
         const [prefsRes, shiftsRes, leavesRes] = await Promise.all([
           getPreferencesAction(),
           getShiftsAction(),
           getLeavesAction(),
         ]);
-
 
         if (!prefsRes.success || !shiftsRes.success || !leavesRes.success) {
           if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -245,6 +247,8 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
         } else {
           markError();
         }
+      } finally {
+        setIsInitialSyncComplete(true);
       }
     };
 
@@ -766,6 +770,7 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
       value={{
         data,
         isHydrated,
+        isInitialSyncComplete,
         syncStatus,
         startShift,
         endShift,

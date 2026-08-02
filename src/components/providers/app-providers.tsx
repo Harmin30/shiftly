@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { WorkJournalProvider } from "@/lib/store";
 import { ToastProvider } from "@/components/ui/toast";
 import { PWAProvider } from "@/components/pwa/pwa-provider";
+import { StartupLoader } from "@/components/ui/startup-loader";
 
 interface AppProvidersProps {
   children: ReactNode;
@@ -19,7 +20,9 @@ export function AppProviders({ children }: AppProvidersProps) {
         <TooltipProvider delayDuration={150}>
           <ToastProvider>
             <PWAProvider>
-              <WorkJournalProvider>{children}</WorkJournalProvider>
+              <WorkJournalProvider>
+                <StartupLoader>{children}</StartupLoader>
+              </WorkJournalProvider>
             </PWAProvider>
           </ToastProvider>
         </TooltipProvider>

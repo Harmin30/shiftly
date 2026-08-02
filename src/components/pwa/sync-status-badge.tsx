@@ -2,12 +2,22 @@
 
 import { useWorkJournalStore, type SyncState } from "@/lib/store/work-journal-store";
 import { useNetworkStatus } from "@/hooks/use-network-status";
+import { useMounted } from "@/hooks/use-mounted";
 import { RefreshCw, Check, Zap, Cloud, AlertTriangle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 export function SyncStatusBadge() {
-  const { syncStatus } = useWorkJournalStore();
+  const mounted = useMounted();
+  const { syncStatus, isInitialSyncComplete } = useWorkJournalStore();
   const { isOnline } = useNetworkStatus();
+
+  // Do not render until:
+  //  (a) the component has mounted on the client (eliminates framer-motion SSR mismatch), and
+  //  (b) the initial startup sync has completed (the loader owns that phase).
+  //
+  // After these two conditions are met, the badge activates for all subsequent
+  // syncs: network reconnection, background saves, etc.
+  if (!mounted || !isInitialSyncComplete) return null;
 
   const currentStatus: SyncState = !isOnline ? "offline" : syncStatus;
 

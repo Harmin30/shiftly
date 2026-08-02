@@ -34,7 +34,6 @@ import { ShiftTimingEngine } from "@/features/shifts/utils/shift-timing-engine";
 export default function HomePage() {
   const {
     data,
-    isHydrated,
     startShift,
     endShift,
     transferDepartment,
@@ -176,17 +175,6 @@ export default function HomePage() {
     toast("Shift scheduled");
     setIsScheduleDialogOpen(false);
   };
-
-  if (!isHydrated) {
-    return (
-      <AppShell>
-        <div className="max-w-md mx-auto space-y-6 pt-4 px-1 animate-pulse">
-          <div className="h-16 bg-muted/60 rounded-2xl w-3/4" />
-          <div className="h-64 bg-muted/40 rounded-3xl" />
-        </div>
-      </AppShell>
-    );
-  }
 
   const primaryShift = activeShift || todayShifts.find((s) => s.status === "upcoming") || todayShifts[0];
   const hasRemainingScheduledShiftToday = todayShifts.some((s) => s.status === "upcoming");
