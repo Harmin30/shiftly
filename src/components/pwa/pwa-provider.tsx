@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import { registerServiceWorker } from "@/lib/pwa/register-sw";
-import { NotificationService } from "@/lib/pwa/notification-service";
+import { NotificationStore } from "@/lib/pwa/notification-store";
 import { NotificationPermissionSheet } from "./notification-permission-sheet";
 import { InstallBanner } from "./install-banner";
 import { UpdatePrompt } from "./update-prompt";
@@ -14,8 +13,7 @@ interface PWAProviderProps {
 
 export function PWAProvider({ children }: PWAProviderProps) {
   useEffect(() => {
-    registerServiceWorker();
-    NotificationService.initialize();
+    NotificationStore.initialize();
   }, []);
 
   return (

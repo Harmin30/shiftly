@@ -4,50 +4,45 @@ import { useState, useEffect } from "react";
 import { Bell, ShieldCheck, Clock, Calendar, CheckCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PermissionManager } from "@/lib/pwa/permission-manager";
-import { PushManagerService } from "@/lib/pwa/push-manager";
 import { NotificationAnalytics } from "@/lib/pwa/notification-analytics";
+import { useNotificationStore } from "@/lib/pwa/notification-store";
 
 interface NotificationPermissionSheetProps {
   onPermissionChanged?: (status: NotificationPermission) => void;
 }
 
 export function NotificationPermissionSheet({ onPermissionChanged }: NotificationPermissionSheetProps) {
+  const { requestPermission, isRequesting, permission } = useNotificationStore();
   const [isOpen, setIsOpen] = useState(false);
-  const [isRequesting, setIsRequesting] = useState(false);
 
   useEffect(() => {
-    // Check if permission sheet should auto-display based on 7-day rule & never prompt flag
-    if (PermissionManager.shouldShowPermissionSheet()) {
+    if (permission === "default" && PermissionManager.shouldShowPermissionSheet()) {
       const timer = setTimeout(() => {
         setIsOpen(true);
         NotificationAnalytics.trackEvent("permission_prompt_shown");
-      }, 1500); // Gentle 1.5s delay after page load
+      }, 1500);
       return () => clearTimeout(timer);
     }
-  }, []);
+  }, [permission]);
 
-  if (!isOpen) return null;
+  if (!isOpen || permission !== "default") return null;
 
   const handleEnable = async () => {
-    setIsRequesting(true);
     try {
-      // Trigger native browser permission dialog ONLY after user clicks Enable Notifications
-      const permission = await Notification.requestPermission();
+      const result = await requestPermission();
       
-      if (permission === "granted") {
+      if (result === "granted") {
         NotificationAnalytics.trackEvent("permission_granted");
-        await PushManagerService.subscribeUser();
       } else {
         NotificationAnalytics.trackEvent("permission_denied");
       }
 
       if (onPermissionChanged) {
-        onPermissionChanged(permission);
+        onPermissionChanged(result);
       }
     } catch (err) {
       console.warn("[PermissionSheet] Error requesting notification permission:", err);
     } finally {
-      setIsRequesting(false);
       setIsOpen(false);
     }
   };

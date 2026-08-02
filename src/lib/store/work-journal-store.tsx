@@ -28,7 +28,7 @@ import { getLeavesAction, saveLeaveAction, deleteLeaveAction } from "@/app/actio
 import { getPreferencesAction, savePreferencesAction } from "@/app/actions/preferences";
 
 
-import { getShiftStartMs, getExpectedEndTimeMs, getShiftDurationMinutes } from "@/features/shifts/utils/shift-time-utils";
+import { ShiftTimingEngine } from "@/features/shifts/utils/shift-timing-engine";
 
 export type SyncState = "idle" | "updating" | "syncing" | "synced" | "offline" | "error";
 
@@ -74,11 +74,11 @@ const WorkJournalStoreContext = createContext<WorkJournalStoreContextType | unde
 const adapter = new LocalStorageAdapter();
 
 export function parseShiftStartMs(shift: PersonalShift): number {
-  return getShiftStartMs(shift);
+  return ShiftTimingEngine.getShiftStartMs(shift);
 }
 
 export function parseShiftEndMs(shift: PersonalShift): number {
-  return getExpectedEndTimeMs(shift);
+  return ShiftTimingEngine.getExpectedEndTimeMs(shift);
 }
 
 const DEFAULT_INITIAL_DATA: WorkJournalData = {
@@ -87,15 +87,13 @@ const DEFAULT_INITIAL_DATA: WorkJournalData = {
   leaves: [],
   templates: [],
   preferences: {
-    userName: "Dr. Alex Smith",
-    userEmail: "alex.smith@hospital.org",
-    role: "Resident Physician",
-    preferredHospital: "City General Hospital",
-    hospitals: ["City General Hospital", "St. Jude Children's", "Metro Emergency Clinic"],
+    userName: "",
+    userEmail: "",
+    role: "",
+    preferredHospital: "",
+    hospitals: [],
     departments: [
       { id: "dept-1", name: "Emergency Medicine", isPrimary: true },
-      { id: "dept-2", name: "ICU / Critical Care", isPrimary: false },
-      { id: "dept-3", name: "Pediatrics", isPrimary: false },
     ],
   },
 };
@@ -166,11 +164,18 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
         setData((prev) => {
           let updatedPrefs = prev.preferences;
           if (prefsRes.data) {
-            const depts = prefsRes.data.departments || prev.preferences.departments;
+            const cloud = prefsRes.data;
+            const prevP = prev.preferences;
+            const cloudDepts = cloud.departments && cloud.departments.length > 0 ? cloud.departments : null;
+
             updatedPrefs = {
-              ...prev.preferences,
-              ...prefsRes.data,
-              departments: normalizeDepartments(depts),
+              ...prevP,
+              userName: cloud.userName || prevP.userName || "",
+              userEmail: cloud.userEmail || prevP.userEmail || "",
+              role: cloud.role || prevP.role || "",
+              preferredHospital: cloud.preferredHospital || prevP.preferredHospital || "",
+              departments: normalizeDepartments(cloudDepts || prevP.departments),
+              primaryDepartmentId: cloud.primaryDepartmentId || prevP.primaryDepartmentId,
             };
           }
 
@@ -206,7 +211,16 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
 
           let updatedLeaves = prev.leaves;
           if (leavesRes.data) {
-            updatedLeaves = leavesRes.data;
+            const mergedLeavesMap = new Map<string, LeaveEntry>();
+            leavesRes.data.forEach((cloudLeave) => {
+              mergedLeavesMap.set(cloudLeave.id, cloudLeave);
+            });
+            prev.leaves.forEach((localLeave) => {
+              if (!mergedLeavesMap.has(localLeave.id)) {
+                mergedLeavesMap.set(localLeave.id, localLeave);
+              }
+            });
+            updatedLeaves = Array.from(mergedLeavesMap.values());
           }
 
           const activeShiftInDb = updatedShifts.find((s) => s.status === "active");
@@ -294,7 +308,7 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
 
     // 2. Scenario A — Target shift exists
     if (targetShift && targetShift.status !== "completed") {
-      const durationMins = getShiftDurationMinutes(targetShift);
+      const durationMins = ShiftTimingEngine.getPlannedDurationMinutes(targetShift);
       const derivedDurationHours = parseFloat((durationMins / 60).toFixed(4));
 
       const initialSegment: DepartmentSegment = {
@@ -629,7 +643,9 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
   const updatePreferences = (updatedPrefs: Partial<UserPreferences>) => {
     setData((prev) => {
       const merged = { ...prev.preferences, ...updatedPrefs };
-      savePreferencesAction(merged).catch(console.error);
+      // Server action fired via queueMicrotask so it runs after setState commits,
+      // never inside the updater — avoids "Cannot update Router while rendering" error
+      queueMicrotask(() => savePreferencesAction(merged).catch(console.error));
       return { ...prev, preferences: merged };
     });
   };
@@ -649,7 +665,7 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
         : [...currentDepts, newDept];
 
       const merged = { ...prev.preferences, departments: updatedDepts };
-      savePreferencesAction(merged).catch(console.error);
+      queueMicrotask(() => savePreferencesAction(merged).catch(console.error));
       return { ...prev, preferences: merged };
     });
   };
@@ -668,7 +684,7 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
       }
 
       const merged = { ...prev.preferences, departments: updatedDepts };
-      savePreferencesAction(merged).catch(console.error);
+      queueMicrotask(() => savePreferencesAction(merged).catch(console.error));
       return { ...prev, preferences: merged };
     });
   };
@@ -682,7 +698,7 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
       }));
 
       const merged = { ...prev.preferences, departments: updatedDepts };
-      savePreferencesAction(merged).catch(console.error);
+      queueMicrotask(() => savePreferencesAction(merged).catch(console.error));
       return { ...prev, preferences: merged };
     });
   };

@@ -1,5 +1,6 @@
 import type { PersonalShift } from "@/lib/store/types";
-import { parseTimestampMs, formatExactWorkedDuration, getShiftDurationForUI } from "@/features/shifts/utils/shift-time-utils";
+import { parseTimestampMs, formatExactWorkedDuration } from "@/features/shifts/utils/shift-time-utils";
+import { ShiftTimingEngine } from "@/features/shifts/utils/shift-timing-engine";
 
 export type TimeRange = "week" | "month";
 
@@ -113,7 +114,7 @@ export function computeShiftAnalytics(shift: PersonalShift): ShiftAnalytics {
   }
   // 2️⃣ Actual / Scheduled Fallback using Canonical Shift Duration Engine
   else {
-    totalWorkedMinutes = Math.round(getShiftDurationForUI(shift) / 60);
+    totalWorkedMinutes = Math.round(ShiftTimingEngine.getWorkedDurationSeconds(shift) / 60);
     departmentBreakdown[firstDepartment] = totalWorkedMinutes;
   }
 

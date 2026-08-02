@@ -3,9 +3,8 @@
 import { savePushSubscriptionAction, deletePushSubscriptionAction } from "@/app/actions/push-subscriptions";
 import { SubscriptionRepository } from "./subscription-repository";
 
-// Shiftly Public VAPID Key (Base64URL encoded for browser push subscription)
-const PUBLIC_VAPID_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || 
-  "BEl62iUYgUivxIkv69yViEuiBIa45b8hYwJ7yvN60W8191U1215n60W00Y01490212351234567890abcdef==";
+// Shiftly Public VAPID Key — must be set in NEXT_PUBLIC_VAPID_PUBLIC_KEY env var
+const PUBLIC_VAPID_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -31,16 +30,22 @@ export class PushManagerService {
       let subscription = await registration.pushManager.getSubscription();
 
       if (!subscription) {
+        if (!PUBLIC_VAPID_KEY) {
+          console.error("[PushManager] NEXT_PUBLIC_VAPID_PUBLIC_KEY is not configured. Push subscription aborted.");
+          return null;
+        }
+
         let applicationServerKey: Uint8Array | undefined;
         try {
           applicationServerKey = urlBase64ToUint8Array(PUBLIC_VAPID_KEY);
         } catch {
-          console.warn("[PushManager] VAPID key conversion fallback.");
+          console.error("[PushManager] VAPID key conversion failed — key may be malformed.");
+          return null;
         }
 
         subscription = await registration.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: applicationServerKey ? (applicationServerKey as unknown as BufferSource) : undefined,
+          applicationServerKey: applicationServerKey as unknown as BufferSource,
         });
 
       }

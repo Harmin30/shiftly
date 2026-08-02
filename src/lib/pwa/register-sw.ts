@@ -1,22 +1,23 @@
-export function registerServiceWorker(onUpdateFound?: (registration: ServiceWorkerRegistration) => void) {
-  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
-    return;
+export async function registerServiceWorker(
+  onUpdateFound?: (registration: ServiceWorkerRegistration) => void
+): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+    return null;
   }
 
-  window.addEventListener('load', async () => {
+  const doRegister = async (): Promise<ServiceWorkerRegistration | null> => {
     try {
-      const registration = await navigator.serviceWorker.register('/sw.js', {
-        scope: '/',
+      const registration = await navigator.serviceWorker.register("/sw.js", {
+        scope: "/",
       });
 
-      registration.addEventListener('updatefound', () => {
+      registration.addEventListener("updatefound", () => {
         const installingWorker = registration.installing;
         if (!installingWorker) return;
 
-        installingWorker.addEventListener('statechange', () => {
-          if (installingWorker.state === 'installed') {
+        installingWorker.addEventListener("statechange", () => {
+          if (installingWorker.state === "installed") {
             if (navigator.serviceWorker.controller) {
-              // New content is available; please refresh.
               if (onUpdateFound) {
                 onUpdateFound(registration);
               }
@@ -24,8 +25,22 @@ export function registerServiceWorker(onUpdateFound?: (registration: ServiceWork
           }
         });
       });
+
+      return registration;
     } catch (error) {
-      console.warn('Shiftly ServiceWorker registration bypassed/failed:', error);
+      console.warn("Shiftly ServiceWorker registration bypassed/failed:", error);
+      return null;
     }
+  };
+
+  if (document.readyState === "complete" || document.readyState === "interactive") {
+    return doRegister();
+  }
+
+  return new Promise((resolve) => {
+    window.addEventListener("load", async () => {
+      const reg = await doRegister();
+      resolve(reg);
+    });
   });
 }

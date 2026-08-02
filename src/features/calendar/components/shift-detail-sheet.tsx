@@ -21,7 +21,7 @@ import {
 import { StatusBadge } from "@/features/home/components";
 import { formatDoctorTitle } from "@/features/home/components/home-header";
 import { formatHumanDurationFromSeconds } from "@/features/home/utils/time-utils";
-import { getShiftDurationForUI } from "@/features/shifts/utils/shift-time-utils";
+import { ShiftTimingEngine } from "@/features/shifts/utils/shift-timing-engine";
 import { getDepartmentTimeline } from "@/features/activity/utils/activity-utils";
 import { Button } from "@/components/ui/button";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
@@ -216,7 +216,7 @@ export function ShiftDetailSheet({
           {/* Independently scrollable shift card list */}
           <div className="overflow-y-auto space-y-2.5 pb-2">
             {allShifts.map((currentShift) => {
-              const workedDuration = formatHumanDurationFromSeconds(getShiftDurationForUI(currentShift));
+              const workedDuration = formatHumanDurationFromSeconds(ShiftTimingEngine.getWorkedDurationSeconds(currentShift));
 
               const timeline = getDepartmentTimeline(currentShift);
               const isDeleting = confirmDeleteShiftId === currentShift.id;

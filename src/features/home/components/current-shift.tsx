@@ -9,13 +9,7 @@ import { StatusBadge } from "./status-badge";
 import { ActionPanel } from "./action-panel";
 import { formatHumanDurationFromSeconds } from "../utils/time-utils";
 import { getDepartmentTimeline } from "@/features/activity/utils/activity-utils";
-import {
-  getShiftStartMs,
-  getExpectedEndTimeMs,
-  formatTime12,
-  formatSmartWorkedDuration,
-  getShiftDurationForUI,
-} from "@/features/shifts/utils/shift-time-utils";
+import { ShiftTimingEngine } from "@/features/shifts/utils/shift-timing-engine";
 
 const MOOD_MAP: Record<ShiftMood, { emoji: string; label: string }> = {
   great: { emoji: "😀", label: "Great Day" },
@@ -39,16 +33,12 @@ function ActiveShiftLiveTimer({ shift }: { shift: PersonalShift }) {
     return () => clearInterval(timer);
   }, []);
 
-  const startMs = getShiftStartMs(shift);
-  const endMs = getExpectedEndTimeMs(shift);
-  const totalMs = Math.max(1, endMs - startMs);
-
+  const startMs = ShiftTimingEngine.getShiftStartMs(shift);
   const elapsedMs = Math.max(0, nowMs - startMs);
   const elapsedSec = Math.floor(elapsedMs / 1000);
-  const progressRatio = Math.min(1, Math.max(0, elapsedMs / totalMs));
-  const progressPercent = (progressRatio * 100).toFixed(1);
+  const progressPercent = ShiftTimingEngine.getProgressPercentage(shift, nowMs).toFixed(1);
 
-  const formattedWorkedDuration = formatSmartWorkedDuration(elapsedSec);
+  const formattedWorkedDuration = ShiftTimingEngine.formatSmartWorkedDuration(elapsedSec);
 
   return (
     <div className="rounded-2xl bg-primary/5 border border-primary/20 p-6 text-center space-y-4 relative overflow-hidden shadow-2xs">
@@ -91,20 +81,20 @@ export function CurrentShift({
 }: CurrentShiftProps) {
   const status = shift.status === "on_break" ? "active" : shift.status;
 
-  const durationSec = getShiftDurationForUI(shift);
+  const durationSec = ShiftTimingEngine.getWorkedDurationSeconds(shift);
   const workedDuration = formatHumanDurationFromSeconds(durationSec);
 
   const timeline = getDepartmentTimeline(shift);
   const hasMultipleSegments = timeline.length > 1;
 
-  const startMs = getShiftStartMs(shift);
-  const endMs = getExpectedEndTimeMs(shift);
+  const startMs = ShiftTimingEngine.getShiftStartMs(shift);
+  const endMs = ShiftTimingEngine.getExpectedEndTimeMs(shift);
   const expectedDurationLabel = formatHumanDurationFromSeconds(durationSec);
 
   const checkedInLabel = shift.actualStart
-    ? (shift.actualStart.includes("T") ? formatTime12(startMs) : shift.actualStart)
+    ? (shift.actualStart.includes("T") ? ShiftTimingEngine.formatTime12(startMs) : shift.actualStart)
     : (shift.scheduledStart || "Started");
-  const expectedFinishLabel = formatTime12(endMs);
+  const expectedFinishLabel = ShiftTimingEngine.formatTime12(endMs);
 
   return (
     <div className="rounded-3xl border border-border/60 bg-card p-6 shadow-sm hover:shadow-md hover:border-border/80 transition-all duration-300 space-y-5 relative overflow-hidden">

@@ -3,16 +3,20 @@
 import webpush from "web-push";
 import { deletePushSubscriptionAction } from "@/app/actions/push-subscriptions";
 
-const PUBLIC_VAPID_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || 
-  "BEl62iUYgUivxIkv69yViEuiBIa45b8hYwJ7yvN60W8191U1215n60W00Y01490212351234567890abcdef==";
-
-const PRIVATE_VAPID_KEY = process.env.VAPID_PRIVATE_KEY || "sample_private_vapid_key_placeholder";
+const PUBLIC_VAPID_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+const PRIVATE_VAPID_KEY = process.env.VAPID_PRIVATE_KEY;
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:support@shiftly.app";
 
 let isVapidConfigured = false;
 
 function ensureVapidConfigured() {
   if (isVapidConfigured) return;
+
+  if (!PUBLIC_VAPID_KEY || !PRIVATE_VAPID_KEY) {
+    console.error("[WebPushServer] VAPID keys are not configured. Set NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in your environment.");
+    return;
+  }
+
   try {
     webpush.setVapidDetails(
       VAPID_SUBJECT,
@@ -21,7 +25,7 @@ function ensureVapidConfigured() {
     );
     isVapidConfigured = true;
   } catch (err) {
-    console.warn("[WebPushServer] VAPID details configuration warning:", err);
+    console.error("[WebPushServer] VAPID configuration failed:", err);
   }
 }
 

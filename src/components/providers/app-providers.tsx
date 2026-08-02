@@ -15,7 +15,7 @@ interface AppProvidersProps {
 export function AppProviders({ children }: AppProvidersProps) {
   return (
     <SessionProvider>
-      <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} forcedTheme="light">
+      <ThemeProvider forcedTheme="light">
         <TooltipProvider delayDuration={150}>
           <ToastProvider>
             <PWAProvider>

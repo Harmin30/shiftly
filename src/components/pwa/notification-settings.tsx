@@ -1,51 +1,33 @@
 "use client";
 
 import { useState } from "react";
-
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { Bell, BellOff, CheckCircle2, AlertCircle, Send, ShieldAlert } from "lucide-react";
+import { Bell, CheckCircle2, Send, BellOff, AlertCircle, PauseCircle } from "lucide-react";
 
-import { PermissionManager } from "@/lib/pwa/permission-manager";
-import { PushManagerService } from "@/lib/pwa/push-manager";
 import { NotificationService, type NotificationPreferences } from "@/lib/pwa/notification-service";
+import { useNotificationStore } from "@/lib/pwa/notification-store";
+import { useWorkJournalStore } from "@/lib/store";
 import { useToast } from "@/components/ui/toast";
 
 export function NotificationSettings() {
   const { toast } = useToast();
-  const [permission, setPermission] = useState<NotificationPermission>(() =>
-    PermissionManager.isSupported() ? PermissionManager.getBrowserPermission() : "default"
-  );
+  const { isHydrated } = useWorkJournalStore();
+  const { permission, subscription, isInitialized, requestPermission, sendTestNotification, isRequesting, isTesting } = useNotificationStore();
+  const isReady = isHydrated && isInitialized;
+  
+  // Lazy state initializer for client & fallback defaults
   const [prefs, setPrefs] = useState<NotificationPreferences>(() => NotificationService.getPreferences());
-  const [isRequesting, setIsRequesting] = useState(false);
-  const [isTesting, setIsTesting] = useState(false);
-
 
   const handleEnableNotifications = async () => {
-    setIsRequesting(true);
-    try {
-      PermissionManager.resetSuppression();
-      const res = await Notification.requestPermission();
-      setPermission(res);
+    const res = await requestPermission();
 
-      if (res === "granted") {
-        await PushManagerService.subscribeUser();
-        toast("Notifications Enabled", {
-          description: "You will now receive native PWA shift notifications.",
-          type: "success",
-        });
-      } else {
-        toast("Permission Denied", {
-          description: "Notification permission was blocked or denied in your browser.",
-          type: "error",
-        });
-      }
-    } catch (err) {
-      console.warn("[NotificationSettings] Enable error:", err);
-    } finally {
-      setIsRequesting(false);
+    if (res === "granted") {
+      toast("Notifications enabled", { type: "success" });
+    } else {
+      toast("Permission denied", { type: "error" });
     }
   };
 
@@ -53,166 +35,230 @@ export function NotificationSettings() {
     const updated = { ...prefs, [key]: value };
     setPrefs(updated);
     NotificationService.updatePreferences(updated);
-    toast("Preference Updated", {
-      description: "Your notification preference has been saved.",
-      type: "success",
-    });
+    toast("Preferences saved", { type: "success" });
   };
 
   const handleTestNotification = async () => {
-    setIsTesting(true);
-    await NotificationService.sendTestNotification();
-    setIsTesting(false);
-    toast("Test Notification Sent", {
-      description: "A test notification was dispatched to your system tray.",
-      type: "success",
-    });
+    await sendTestNotification();
+    toast("Test notification sent", { type: "success" });
   };
+
+  const isAnyCategoryActive =
+    prefs.upcomingShiftReminders || prefs.shiftChangeAlerts || prefs.announcements;
+
+  const isEnabled = isReady && permission === "granted" && isAnyCategoryActive;
+
+  if (!isReady) {
+    return (
+      <Card className="rounded-3xl border border-border/60 shadow-xs overflow-hidden">
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <div className="space-y-2">
+              <div className="h-5 w-32 bg-muted/60 rounded-lg animate-pulse" />
+              <div className="h-3.5 w-56 bg-muted/40 rounded-lg animate-pulse" />
+            </div>
+            <div className="h-6 w-20 rounded-full bg-muted/60 animate-pulse" />
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="h-14 rounded-2xl bg-muted/30 animate-pulse" />
+          <div className="space-y-2.5 pt-1">
+            <div className="h-12 rounded-2xl bg-muted/20 animate-pulse" />
+            <div className="h-12 rounded-xl bg-muted/20 animate-pulse" />
+            <div className="h-12 rounded-xl bg-muted/20 animate-pulse" />
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
   const renderStatusBadge = () => {
     if (permission === "granted") {
+      if (!isAnyCategoryActive) {
+        return (
+          <Badge
+            variant="outline"
+            className="bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20 font-semibold gap-1.5 px-2.5 py-1 text-xs rounded-full inline-flex items-center"
+          >
+            <PauseCircle className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400 shrink-0" />
+            Paused
+          </Badge>
+        );
+      }
+
       return (
-        <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 font-semibold gap-1 px-2.5 py-0.5">
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          Granted
+        <Badge
+          variant="outline"
+          className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 font-semibold gap-1.5 px-2.5 py-1 text-xs rounded-full inline-flex items-center"
+        >
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          Enabled
         </Badge>
       );
     }
+
     if (permission === "denied") {
       return (
-        <Badge variant="destructive" className="font-semibold gap-1 px-2.5 py-0.5">
-          <BellOff className="w-3.5 h-3.5" />
-          Denied / Blocked
+        <Badge
+          variant="outline"
+          className="bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20 font-semibold gap-1.5 px-2.5 py-1 text-xs rounded-full inline-flex items-center"
+        >
+          <BellOff className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+          Disabled
         </Badge>
       );
     }
+
+    if (typeof window !== "undefined" && !("Notification" in window)) {
+      return (
+        <Badge
+          variant="outline"
+          className="bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20 font-semibold gap-1.5 px-2.5 py-1 text-xs rounded-full inline-flex items-center"
+        >
+          <AlertCircle className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400 shrink-0" />
+          Unavailable
+        </Badge>
+      );
+    }
+
     return (
-      <Badge variant="outline" className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 font-semibold gap-1 px-2.5 py-0.5">
-        <AlertCircle className="w-3.5 h-3.5" />
-        Prompt Required
+      <Badge
+        variant="outline"
+        className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 font-semibold gap-1.5 px-2.5 py-1 text-xs rounded-full inline-flex items-center"
+      >
+        <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+        Permission Required
       </Badge>
     );
   };
 
   return (
-    <Card className="border-border/60 shadow-xs">
-      <CardHeader>
+    <Card className="rounded-3xl border border-border/60 shadow-xs overflow-hidden">
+      <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <div className="space-y-1">
-            <CardTitle className="flex items-center gap-2 text-base font-semibold">
-              <Bell className="w-4 h-4 text-cyan-500" />
-              Native PWA Notifications
+            <CardTitle className="flex items-center gap-2 text-base font-bold">
+              <Bell className="w-4 h-4 text-primary" />
+              Notifications
             </CardTitle>
-            <CardDescription>
-              Configure native mobile notification delivery for shift changes and upcoming schedules
+            <CardDescription className="text-xs">
+              {permission === "granted" && !subscription ? (
+                "Permission granted. Device push subscription is not yet active."
+              ) : permission === "granted" && !isAnyCategoryActive ? (
+                "All notification categories are currently paused."
+              ) : isEnabled ? (
+                "Shift reminders and hospital alerts are ready."
+              ) : (
+                "Enable notifications to stay updated on your hospital schedule."
+              )}
             </CardDescription>
           </div>
           <div>{renderStatusBadge()}</div>
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-6">
-        {/* Permission Action Controls */}
-        <div className="p-4 rounded-xl bg-muted/30 border border-border/40 space-y-3">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="text-xs space-y-1">
-              <div className="font-semibold text-foreground">Browser Permission Status</div>
-              <div className="text-muted-foreground">
-                {permission === "granted" && "Shiftly is authorized to deliver background mobile notifications."}
-                {permission === "denied" && "Notifications are blocked in your browser site settings."}
-                {permission === "default" && "Enable notification permissions to stay updated on your shifts."}
+      <CardContent className="space-y-4">
+        {/* Enable Button (If disabled) */}
+        {permission !== "granted" && (
+          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="text-xs text-amber-900 dark:text-amber-200">
+              <span className="font-semibold block">Notifications are disabled</span>
+              Turn on notifications so you never miss shift changes or mid-shift reminders.
+            </div>
+            <Button
+              onClick={handleEnableNotifications}
+              disabled={isRequesting}
+              size="sm"
+              className="text-xs bg-primary text-primary-foreground font-semibold rounded-xl gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              Enable Notifications
+            </Button>
+          </div>
+        )}
+
+        {/* Subscribe Device Recovery Button (If permission is granted but push subscription failed/missing) */}
+        {permission === "granted" && !subscription && (
+          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="text-xs text-amber-900 dark:text-amber-200">
+              <span className="font-semibold block">Push subscription pending</span>
+              Permission is granted, but your device push endpoint needs setup.
+            </div>
+            <Button
+              onClick={handleEnableNotifications}
+              disabled={isRequesting}
+              size="sm"
+              className="text-xs bg-primary text-primary-foreground font-semibold rounded-xl gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              Subscribe Device
+            </Button>
+          </div>
+        )}
+
+        {/* 3 Essential Toggles */}
+        <div className="space-y-2.5 pt-1">
+          <div className="flex items-center justify-between p-3 rounded-2xl border border-border/40 hover:bg-muted/20 transition-colors">
+            <div className="space-y-0.5">
+              <div className="text-sm font-semibold text-foreground">Shift Reminders</div>
+              <div className="text-xs text-muted-foreground">
+                Upcoming shift alerts and mid-shift reminders
               </div>
             </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {permission !== "granted" && (
-                <Button
-                  onClick={handleEnableNotifications}
-                  disabled={isRequesting}
-                  size="sm"
-                  className="text-xs bg-primary text-primary-foreground font-semibold gap-1.5"
-                >
-                  <Bell className="w-3.5 h-3.5" />
-                  Enable Notifications
-                </Button>
-              )}
-
-              {permission === "granted" && (
-                <Button
-                  onClick={handleTestNotification}
-                  disabled={isTesting}
-                  variant="outline"
-                  size="sm"
-                  className="text-xs gap-1.5"
-                >
-                  <Send className="w-3.5 h-3.5 text-cyan-500" />
-                  Test Notification
-                </Button>
-              )}
-            </div>
+            <Switch
+              checked={prefs.upcomingShiftReminders}
+              onCheckedChange={(val) => handleTogglePref("upcomingShiftReminders", val)}
+            />
           </div>
 
-          {/* Denied / Blocked Info Banner */}
-          {permission === "denied" && (
-            <div className="mt-3 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-xs text-red-700 dark:text-red-300 space-y-2">
-              <div className="flex items-center gap-2 font-semibold">
-                <ShieldAlert className="w-4 h-4 shrink-0 text-red-600 dark:text-red-400" />
-                Notifications are blocked by browser settings
+          <div className="flex items-center justify-between p-3 rounded-xl border border-border/40 hover:bg-muted/20 transition-colors">
+            <div className="space-y-0.5">
+              <div className="text-sm font-semibold text-foreground">Department Alerts</div>
+              <div className="text-xs text-muted-foreground">
+                Instant alerts for department transfers or schedule changes
               </div>
-              <p className="text-muted-foreground">
-                To receive shift notifications, tap your browser site settings icon (padlock/tune symbol in URL bar) and reset Notification permissions to Allow.
-              </p>
             </div>
-          )}
-        </div>
+            <Switch
+              checked={prefs.shiftChangeAlerts}
+              onCheckedChange={(val) => handleTogglePref("shiftChangeAlerts", val)}
+            />
+          </div>
 
-        {/* Notification Preference Toggles */}
-        <div className="space-y-4">
-          <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            Notification Preferences
-          </h4>
-
-          <div className="space-y-3">
-            <div className="flex items-center justify-between p-3 rounded-xl border border-border/40 hover:bg-muted/20 transition-colors">
-              <div className="space-y-0.5">
-                <div className="text-sm font-medium text-foreground">Upcoming Shift Reminders</div>
-                <div className="text-xs text-muted-foreground">
-                  Get notified before your shift starts and halfway through your shift
-                </div>
+          <div className="flex items-center justify-between p-3 rounded-xl border border-border/40 hover:bg-muted/20 transition-colors">
+            <div className="space-y-0.5">
+              <div className="text-sm font-semibold text-foreground">Announcements</div>
+              <div className="text-xs text-muted-foreground">
+                Hospital announcements and system updates
               </div>
-              <Switch
-                checked={prefs.upcomingShiftReminders}
-                onCheckedChange={(val) => handleTogglePref("upcomingShiftReminders", val)}
-              />
             </div>
-
-            <div className="flex items-center justify-between p-3 rounded-xl border border-border/40 hover:bg-muted/20 transition-colors">
-              <div className="space-y-0.5">
-                <div className="text-sm font-medium text-foreground">Shift Change Alerts</div>
-                <div className="text-xs text-muted-foreground">
-                  Alerts when department transfers or schedule modifications occur
-                </div>
-              </div>
-              <Switch
-                checked={prefs.shiftChangeAlerts}
-                onCheckedChange={(val) => handleTogglePref("shiftChangeAlerts", val)}
-              />
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-xl border border-border/40 hover:bg-muted/20 transition-colors">
-              <div className="space-y-0.5">
-                <div className="text-sm font-medium text-foreground">Future Announcement Notifications</div>
-                <div className="text-xs text-muted-foreground">
-                  Hospital announcements, team news, and system updates
-                </div>
-              </div>
-              <Switch
-                checked={prefs.announcements}
-                onCheckedChange={(val) => handleTogglePref("announcements", val)}
-              />
-            </div>
+            <Switch
+              checked={prefs.announcements}
+              onCheckedChange={(val) => handleTogglePref("announcements", val)}
+            />
           </div>
         </div>
+
+        {/* Small Secondary Action & Push Subscription Status */}
+        {permission === "granted" && (
+          <div className="pt-2 flex items-center justify-between text-[11px] text-muted-foreground border-t border-border/30 mt-1">
+            <div className="flex items-center gap-1.5">
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${subscription ? "bg-emerald-500" : "bg-amber-500"}`} />
+              <span>
+                Push Subscription: {subscription ? "Active (Registered)" : "Pending Setup"}
+              </span>
+            </div>
+            <Button
+              onClick={handleTestNotification}
+              disabled={isTesting}
+              variant="ghost"
+              size="sm"
+              className="text-xs h-7 gap-1.5 text-muted-foreground hover:text-foreground cursor-pointer px-2"
+            >
+              <Send className="w-3 h-3 text-primary" />
+              <span>{isTesting ? "Sending..." : "Test Notification"}</span>
+            </Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

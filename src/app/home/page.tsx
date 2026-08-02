@@ -29,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/features/home/components/status-badge";
 import { DeveloperTools } from "@/components/dev/developer-tools";
 import { formatHumanDurationFromSeconds } from "@/features/home/utils/time-utils";
-import { getShiftDurationForUI } from "@/features/shifts/utils/shift-time-utils";
+import { ShiftTimingEngine } from "@/features/shifts/utils/shift-timing-engine";
 
 
 export default function HomePage() {
@@ -288,7 +288,7 @@ export default function HomePage() {
 
                 <div className="space-y-3">
                   {todayShifts.map((s) => {
-                    const durationSec = getShiftDurationForUI(s);
+                    const durationSec = ShiftTimingEngine.getWorkedDurationSeconds(s);
                     const durationStr = formatHumanDurationFromSeconds(durationSec);
 
                     return (
