@@ -117,64 +117,52 @@ export function getShiftDurationMinutes(shift: Partial<PersonalShift>): number {
 
 /**
  * Formats duration in seconds to exact human string (to the second when applicable).
- * Examples:
- * - 133s -> "2m 13s"
- * - 251s -> "4m 11s"
- * - 384s -> "6m 24s"
- * - 3600s -> "1h"
- * - 3660s -> "1h 1m"
+/**
+ * Single Shared Duration Formatter (Single Source of Truth)
+ *
+ * Formatting rules:
+ * - If total duration < 1 hour (< 3600s):
+ *     - < 60 sec: "45 sec"
+ *     - ≥ 60 sec: "2m 08s", "6m 11s", "58m 43s"
+ * - If total duration ≥ 1 hour (≥ 3600s):
+ *     - "1h 03m", "2h 41m", "12h 15m" (no seconds once hours are shown)
  */
 export function formatExactWorkedDuration(diffSec: number): string {
-  if (diffSec <= 0) return "0s";
+  const totalSec = Math.max(0, Math.floor(diffSec));
 
-  const hours = Math.floor(diffSec / 3600);
-  const mins = Math.floor((diffSec % 3600) / 60);
-  const secs = diffSec % 60;
-
-  if (hours > 0) {
-    if (mins === 0 && secs === 0) return `${hours}h`;
-    if (secs === 0) return `${hours}h ${mins}m`;
-    if (mins === 0) return `${hours}h ${secs}s`;
-    return `${hours}h ${mins}m ${secs}s`;
+  if (totalSec < 3600) {
+    if (totalSec < 60) {
+      return `${totalSec} sec`;
+    }
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${mins}m ${secs.toString().padStart(2, "0")}s`;
   }
 
-  if (mins > 0) {
-    if (secs === 0) return `${mins}m`;
-    return `${mins}m ${secs}s`;
-  }
-
-  return `${secs}s`;
+  const hours = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  return `${hours}h ${mins.toString().padStart(2, "0")}m`;
 }
 
 /**
  * Single source of truth helper returning actual worked duration in seconds.
- * For completed shifts: calculates (actualEnd - actualStart) minus break.
- * For active shifts: calculates (now - actualStart) minus break.
- * Never uses scheduled duration for completed calculations.
+ * For completed shifts: calculates sum of department segments (or actualEnd - actualStart) minus break.
+ * For active shifts: calculates sum of completed department segments + current running department segment (now - startTime) minus break.
  */
-export function getShiftActualDurationSeconds(shift?: Partial<PersonalShift>): number {
+export function getShiftActualDurationSeconds(shift?: Partial<PersonalShift>, nowMs: number = Date.now()): number {
   if (!shift) return 0;
 
   const breakSec = (shift.breakMinutes || 0) * 60;
 
-  // 1. If shift is completed or has actualEnd, calculate actualEnd - actualStart
-  if (shift.status === "completed" || shift.actualEnd) {
-    const startMs = getShiftStartMs(shift);
-    const endMs = shift.actualEnd
-      ? (parseTimestampMs(shift.actualEnd, shift.date) || Date.now())
-      : Date.now();
-
-    if (startMs && endMs && endMs >= startMs) {
-      return Math.max(0, Math.floor((endMs - startMs) / 1000) - breakSec);
-    }
-  }
-
-  // 2. If shift has department segments, sum up segment durations
+  // 1. If shift has department segments, sum up all segment durations (completed + current running)
   if (shift.segments && shift.segments.length > 0) {
     let totalSec = 0;
     shift.segments.forEach((seg) => {
-      const sMs = parseTimestampMs(seg.startTime, shift.date);
-      const eMs = seg.endTime ? parseTimestampMs(seg.endTime, shift.date) : null;
+      if (!seg || !seg.startTime) return;
+      const sMs = parseTimestampMs(seg.startTime, shift.date) || new Date(seg.startTime).getTime();
+      const eMs = seg.endTime
+        ? (parseTimestampMs(seg.endTime, shift.date) || new Date(seg.endTime).getTime())
+        : (shift.status === "active" || shift.status === "on_break" ? nowMs : (shift.actualEnd ? (parseTimestampMs(shift.actualEnd, shift.date) || nowMs) : nowMs));
       if (sMs && eMs && eMs >= sMs) {
         totalSec += Math.floor((eMs - sMs) / 1000);
       }
@@ -184,10 +172,22 @@ export function getShiftActualDurationSeconds(shift?: Partial<PersonalShift>): n
     }
   }
 
+  // 2. If shift is completed or has actualEnd
+  if (shift.status === "completed" || shift.actualEnd) {
+    const startMs = getShiftStartMs(shift);
+    const endMs = shift.actualEnd
+      ? (parseTimestampMs(shift.actualEnd, shift.date) || nowMs)
+      : nowMs;
+
+    if (startMs && endMs && endMs >= startMs) {
+      return Math.max(0, Math.floor((endMs - startMs) / 1000) - breakSec);
+    }
+  }
+
   // 3. Active shift running currently
   const startMs = getShiftStartMs(shift);
   if (startMs && startMs > 0) {
-    return Math.max(0, Math.floor((Date.now() - startMs) / 1000) - breakSec);
+    return Math.max(0, Math.floor((nowMs - startMs) / 1000) - breakSec);
   }
 
   return 0;
@@ -368,20 +368,7 @@ export function formatTime12(timestampMs: number): string {
  * Never displays unnecessary leading zeros.
  */
 export function formatSmartWorkedDuration(elapsedSec: number): string {
-  if (elapsedSec <= 0) return "0m 00s";
-
-  const days = Math.floor(elapsedSec / (24 * 3600));
-  const hours = Math.floor((elapsedSec % (24 * 3600)) / 3600);
-  const minutes = Math.floor((elapsedSec % 3600) / 60);
-  const seconds = elapsedSec % 60;
-
-  if (days > 0) {
-    return `${days}d ${hours}h ${minutes}m`;
-  }
-  if (hours > 0) {
-    return `${hours}h ${minutes}m ${String(seconds).padStart(2, "0")}s`;
-  }
-  return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+  return formatExactWorkedDuration(elapsedSec);
 }
 
 /**

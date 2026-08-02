@@ -35,40 +35,10 @@ export function parseTimeToMinutes(timeStr?: string): number | null {
   return sec !== null ? Math.floor(sec / 60) : null;
 }
 
-/**
- * Formats a duration in total seconds into a natural, human-friendly string.
- *
- * Rules:
- * - < 1 min: show seconds only ("40 sec")
- * - < 1 hr: show minutes only ("1 min", "8 min", "59 min")
- * - ≥ 1 hr: show hours + minutes, omitting zero-value minutes ("1 hr", "1 hr 15 min", "6 hr", "6 hr 30 min", "12 hr")
- * - Omit zero-value units.
- */
+import { formatExactWorkedDuration } from "@/features/shifts/utils/shift-time-utils";
+
 export function formatHumanDurationFromSeconds(diffSec: number): string {
-  if (diffSec <= 0) return "0 min";
-
-  const hours = Math.floor(diffSec / 3600);
-  const mins = Math.floor((diffSec % 3600) / 60);
-  const secs = diffSec % 60;
-
-  // Case 1: Duration < 1 minute (e.g. "40 sec")
-  if (hours === 0 && mins === 0) {
-    return `${secs} sec`;
-  }
-
-  // Case 2: Duration < 1 hour (e.g. "1 min", "8 min", "59 min")
-  if (hours === 0) {
-    return `${mins} min`;
-  }
-
-  // Case 3: Duration ≥ 1 hour
-  // If minutes is 0, omit minutes (e.g. "1 hr", "6 hr", "12 hr")
-  if (mins === 0) {
-    return `${hours} hr`;
-  }
-
-  // If minutes > 0 (e.g. "1 hr 15 min", "6 hr 30 min")
-  return `${hours} hr ${mins} min`;
+  return formatExactWorkedDuration(diffSec);
 }
 
 export function calculateWorkedDurationString(
