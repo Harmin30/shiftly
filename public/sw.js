@@ -162,6 +162,9 @@ self.addEventListener('push', (event) => {
       badge: notificationData.badge,
       tag: notificationData.tag,
       data: { url: notificationData.url },
+      renotify: false,
+      requireInteraction: false,
+      vibrate: [100, 50, 100],
     })
   );
 });

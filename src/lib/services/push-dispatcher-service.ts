@@ -5,6 +5,7 @@ import { shifts } from "@/lib/db/schema/shifts";
 import { pushSubscriptions } from "@/lib/db/schema/push-subscriptions";
 import { pushDeliveryLogs, pushExecutionRuns, pushExecutionLocks } from "@/lib/db/schema/push-deliveries";
 import { sendServerWebPush, type ServerPushPayload } from "./web-push-server";
+import { NotificationTemplateFactory } from "./notification-templates";
 import { eq, and, sql, inArray } from "drizzle-orm";
 
 export interface DispatcherMetrics {
@@ -59,8 +60,9 @@ export class PushDispatcherService {
       });
 
       const dispatchPromise = (async () => {
-        // 2. Query Neon Database using DB NOW() for active due shifts
-        const nowIso = new Date().toISOString();
+        // 2. Query Neon Database using current timestamp (NOW()) for due shifts (never delivered early)
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
 
         const dueShifts = await db
           .select()
@@ -106,6 +108,9 @@ export class PushDispatcherService {
             .map((log) => `${log.notificationId}:${log.endpoint}`)
         );
 
+        // Track in-flight deliveries in current execution batch to prevent duplicate sends if cron runs concurrently
+        const inFlightSet = new Set<string>();
+
         // 5. Process in-memory delivery pipeline across device endpoints
         for (const shift of dueShifts) {
           const notificationId = `shift-reminder-${shift.id}-${shift.reminderScheduledTime}`;
@@ -115,25 +120,38 @@ export class PushDispatcherService {
             (sub) => !shift.userId || sub.userId === shift.userId
           );
 
+          const scheduledMs = shift.reminderScheduledTime ? new Date(shift.reminderScheduledTime).getTime() : nowMs;
+          const deliveryDelayMs = Math.max(0, nowMs - scheduledMs);
+
           for (const sub of targetSubs) {
             const idempotencyKey = `${notificationId}:${sub.endpoint}`;
 
-            // Check if this endpoint already received this notification ID
-            if (deliveredMap.has(idempotencyKey)) {
+            // Check if this endpoint already received this notification ID or is in-flight
+            if (deliveredMap.has(idempotencyKey) || inFlightSet.has(idempotencyKey)) {
               skippedCount++;
               continue;
             }
 
-            const payload: ServerPushPayload = {
-              version: 1,
-              id: notificationId,
+            inFlightSet.add(idempotencyKey);
+
+            // Generate clean notification payload using NotificationTemplateFactory
+            const formattedPayload = NotificationTemplateFactory.createPayload({
               type: "shift_reminder",
               shiftId: shift.id,
-              title: "Halfway Through Your Shift",
-              body: `You are halfway through your shift in ${shift.department}. Open Shiftly to record transfers.`,
-              deepLink: "/home",
-              tag: `shift-reminder-${shift.id}`,
-              timestamp: new Date().toISOString(),
+              department: shift.department,
+              reminderScheduledTime: shift.reminderScheduledTime || undefined,
+            });
+
+            const payload: ServerPushPayload = {
+              version: 1,
+              id: formattedPayload.id,
+              type: formattedPayload.type,
+              shiftId: formattedPayload.shiftId,
+              title: formattedPayload.title,
+              body: formattedPayload.body,
+              deepLink: formattedPayload.deepLink,
+              tag: formattedPayload.tag,
+              timestamp: formattedPayload.timestamp,
             };
 
             const result = await sendServerWebPush(
@@ -143,6 +161,9 @@ export class PushDispatcherService {
 
             if (result.success) {
               sentCount++;
+              console.log(
+                `[PushDispatcher] Push delivered: type=shift_reminder, id="${notificationId}", dept="${shift.department}", scheduled="${shift.reminderScheduledTime}", delayMs=${deliveryDelayMs}ms`
+              );
               await db.insert(pushDeliveryLogs).values({
                 notificationId,
                 shiftId: shift.id,
