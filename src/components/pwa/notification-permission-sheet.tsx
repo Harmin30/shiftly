@@ -1,21 +1,36 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { Bell, ShieldCheck, Clock, Calendar, CheckCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PermissionManager } from "@/lib/pwa/permission-manager";
 import { NotificationAnalytics } from "@/lib/pwa/notification-analytics";
 import { useNotificationStore } from "@/lib/pwa/notification-store";
+import { useWorkJournalStore } from "@/lib/store";
 
 interface NotificationPermissionSheetProps {
   onPermissionChanged?: (status: NotificationPermission) => void;
 }
 
 export function NotificationPermissionSheet({ onPermissionChanged }: NotificationPermissionSheetProps) {
+  const pathname = usePathname();
+  const { status: sessionStatus } = useSession();
+  const { isInitialSyncComplete } = useWorkJournalStore();
   const { requestPermission, isRequesting, permission } = useNotificationStore();
   const [isOpen, setIsOpen] = useState(false);
 
+  const isAuthenticated = sessionStatus === "authenticated";
+  const isLoginPage = pathname === "/login";
+
   useEffect(() => {
+    // NEVER show notification permission on login page, if unauthenticated, or before workspace sync is complete
+    if (isLoginPage || !isAuthenticated || !isInitialSyncComplete) {
+      setIsOpen(false);
+      return;
+    }
+
     if (permission === "default" && PermissionManager.shouldShowPermissionSheet()) {
       const timer = setTimeout(() => {
         setIsOpen(true);
@@ -23,9 +38,11 @@ export function NotificationPermissionSheet({ onPermissionChanged }: Notificatio
       }, 1500);
       return () => clearTimeout(timer);
     }
-  }, [permission]);
+  }, [permission, pathname, isAuthenticated, isInitialSyncComplete, isLoginPage]);
 
-  if (!isOpen || permission !== "default") return null;
+  if (isLoginPage || !isAuthenticated || !isInitialSyncComplete || !isOpen || permission !== "default") {
+    return null;
+  }
 
   const handleEnable = async () => {
     try {

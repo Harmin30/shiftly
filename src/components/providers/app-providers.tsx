@@ -19,11 +19,11 @@ export function AppProviders({ children }: AppProvidersProps) {
       <ThemeProvider forcedTheme="light">
         <TooltipProvider delayDuration={150}>
           <ToastProvider>
-            <PWAProvider>
-              <WorkJournalProvider>
+            <WorkJournalProvider>
+              <PWAProvider>
                 <StartupLoader>{children}</StartupLoader>
-              </WorkJournalProvider>
-            </PWAProvider>
+              </PWAProvider>
+            </WorkJournalProvider>
           </ToastProvider>
         </TooltipProvider>
       </ThemeProvider>

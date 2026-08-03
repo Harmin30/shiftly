@@ -1,68 +1,80 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { Clock, Sparkles } from "lucide-react";
-import { useMounted } from "@/hooks/use-mounted";
 import { useWorkJournalStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-// Inactivity threshold: 3 minutes
-const INACTIVITY_THRESHOLD_MS = 3 * 60 * 1000;
+const INACTIVITY_THRESHOLD_MS = 3 * 60 * 1000; // 3 minutes
 const LAST_ACTIVE_KEY = "shiftly_last_active_time";
+const MIN_LAUNCH_DURATION_MS = 1800; // 1.8s premium branding duration for first-time / logged-out launch
 
-export function StartupLoader({ children }: { children: React.ReactNode }) {
-  const mounted = useMounted();
-  const { isHydrated, isInitialSyncComplete, data } = useWorkJournalStore();
+/**
+ * Robust browser check to detect simple reloads (Cmd+R, F5, Dev Fast Refresh)
+ * or recent activity vs genuine cold startup.
+ */
+function checkIsReloadOrRecentActivity(): boolean {
+  if (typeof window === "undefined") return false;
 
-  // null = not yet evaluated; false = quick reopen; true = cold launch
-  const [isColdStart, setIsColdStart] = useState<boolean | null>(null);
-  const [isDismissed, setIsDismissed] = useState(false);
-  const [isFadingOut, setIsFadingOut] = useState(false);
-
-  // Progress state
-  const [progress, setProgress] = useState(0);
-  const [targetProgress, setTargetProgress] = useState(0);
-  const [statusMessage, setStatusMessage] = useState("Preparing workspace...");
-
-  const isTransitioningRef = useRef(false);
-
-  // ─── 1. Cold-start detection & pre-hydration handoff ─────────────────────
-  useEffect(() => {
-    // Check if pre-hydration inline script set data-startup="cold"
-    const hasPrehydrationColdFlag =
-      document.documentElement.getAttribute("data-startup") === "cold";
-
-    const lastActiveStr = localStorage.getItem(LAST_ACTIVE_KEY);
-    const now = Date.now();
-
-    let cold = hasPrehydrationColdFlag;
-    if (!cold) {
-      if (!lastActiveStr) {
-        cold = true;
-      } else {
-        const lastActive = parseInt(lastActiveStr, 10);
-        if (isNaN(lastActive) || now - lastActive >= INACTIVITY_THRESHOLD_MS) {
-          cold = true;
-        }
+  if (window.performance && window.performance.getEntriesByType) {
+    const navEntries = window.performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    if (navEntries && navEntries.length > 0) {
+      const navType = navEntries[0].type;
+      if (navType === "reload" || navType === "back_forward") {
+        return true;
       }
     }
+  }
 
-    const channel = new MessageChannel();
-    channel.port1.onmessage = () => {
-      if (!cold) {
-        setIsColdStart(false);
-        setIsDismissed(true);
-      } else {
-        setIsColdStart(true);
-        setTargetProgress(20);
+  try {
+    const lastActiveStr = localStorage.getItem(LAST_ACTIVE_KEY);
+    if (lastActiveStr) {
+      const lastActive = parseInt(lastActiveStr, 10);
+      if (!isNaN(lastActive) && Date.now() - lastActive < INACTIVITY_THRESHOLD_MS) {
+        return true;
       }
-      // Remove frame-0 pre-hydration CSS cover now that React loader state is active
-      document.documentElement.removeAttribute("data-startup");
-      channel.port1.close();
-    };
-    channel.port2.postMessage(null);
+    }
+  } catch {
+    // ignore quota errors
+  }
 
-    // Keep activity timestamp fresh so subsequent quick opens skip cold start
+  return false;
+}
+
+export function StartupLoader({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const { status: sessionStatus } = useSession();
+  const { isHydrated, isInitialSyncComplete, data } = useWorkJournalStore();
+
+  const isUnauthenticated = sessionStatus === "unauthenticated";
+  const isLoginPage = pathname === "/login";
+
+  // Bypassed by default for simple reloads / recent activity; activated for cold launch
+  const [isColdStart, setIsColdStart] = useState<boolean>(false);
+  const [isDismissed, setIsDismissed] = useState<boolean>(true);
+  const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
+
+  const [progress, setProgress] = useState(0);
+  const [targetProgress, setTargetProgress] = useState(0);
+  const [statusMessage, setStatusMessage] = useState("Welcome to Shiftly...");
+
+  const isTransitioningRef = useRef(false);
+  const mountTimeRef = useRef<number>(0);
+
+  // 1. Cold-start detection & activity tracking post-hydration
+  useEffect(() => {
+    mountTimeRef.current = Date.now();
+    const isReloadOrRecent = checkIsReloadOrRecentActivity();
+
+    if (!isReloadOrRecent) {
+      // Genuine cold launch: activate startup loader UI
+      setIsColdStart(true);
+      setIsDismissed(false);
+      setTargetProgress(20);
+    }
+
     const updateActivity = () => {
       try {
         localStorage.setItem(LAST_ACTIVE_KEY, Date.now().toString());
@@ -80,88 +92,99 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
     const activityInterval = setInterval(updateActivity, 30_000);
 
     return () => {
-      channel.port1.close();
-      channel.port2.close();
       window.removeEventListener("beforeunload", updateActivity);
       window.removeEventListener("visibilitychange", handleVisibility);
       clearInterval(activityInterval);
     };
   }, []);
 
-  // ─── 2. Startup initialization coordinator ────────────────────────────────
+  // 2. Journey A vs Journey B Status Message & Milestone Progress Coordinator
   useEffect(() => {
-    if (isColdStart !== true || isDismissed) return;
+    if (!isColdStart || isDismissed) return;
 
-    const frame = requestAnimationFrame(() => {
-      // Stage 1: local store hydration (0 → 20%)
-      if (isHydrated && targetProgress < 20) {
-        setTargetProgress(20);
-        setStatusMessage("Preparing workspace...");
-        return;
-      }
+    // Journey A — Unauthenticated Visitor / Login Page:
+    // Display branded Launch Loader without workspace/sync messages
+    if (isUnauthenticated || isLoginPage) {
+      setStatusMessage("Welcome to Shiftly...");
+      setTargetProgress(100);
+      return;
+    }
 
-      // Stage 2: cloud sync in progress (20 → 60%)
-      if (isHydrated && !isInitialSyncComplete && targetProgress >= 20 && targetProgress < 60) {
-        setTargetProgress(60);
-        setStatusMessage("Syncing your shifts...");
-        return;
-      }
+    // Journey B — Authenticated User:
+    // Display workspace restoration & sync milestones
+    if (isHydrated && targetProgress < 20) {
+      setTargetProgress(20);
+      setStatusMessage("Preparing workspace...");
+    } else if (isHydrated && !isInitialSyncComplete && targetProgress >= 20 && targetProgress < 60) {
+      setTargetProgress(60);
+      setStatusMessage("Syncing your shifts...");
+    } else if (isHydrated && isInitialSyncComplete && targetProgress >= 60 && targetProgress < 90) {
+      setTargetProgress(90);
+      setStatusMessage("Updating today's schedule...");
+    } else if (isHydrated && isInitialSyncComplete && Boolean(data) && targetProgress >= 90 && targetProgress < 100) {
+      setTargetProgress(100);
+      setStatusMessage("Workspace ready");
+    }
+  }, [isColdStart, isDismissed, isUnauthenticated, isLoginPage, isHydrated, isInitialSyncComplete, data, targetProgress]);
 
-      // Stage 3: sync complete, schedule state ready (60 → 90%)
-      if (isHydrated && isInitialSyncComplete && targetProgress >= 60 && targetProgress < 90) {
-        setTargetProgress(90);
-        setStatusMessage("Updating today's schedule...");
-        return;
-      }
-
-      // Stage 4: workspace ready (90 → 100%)
-      if (isHydrated && isInitialSyncComplete && Boolean(data) && targetProgress >= 90 && targetProgress < 100) {
-        setTargetProgress(100);
-        setStatusMessage("Workspace ready");
-      }
-    });
-
-    return () => cancelAnimationFrame(frame);
-  }, [isColdStart, isHydrated, isInitialSyncComplete, data, targetProgress, isDismissed]);
-
-  // ─── 3. Smooth progress animation ────────────────────────────────────────
+  // 3. Smooth Progress Bar Animation
   useEffect(() => {
-    if (isColdStart !== true || isDismissed) return;
+    if (!isColdStart || isDismissed) return;
 
     const interval = setInterval(() => {
       setProgress((curr) => {
         if (curr >= targetProgress) return curr;
         const diff = targetProgress - curr;
-        const step = Math.max(1, Math.ceil(diff / 4));
+        const step = Math.max(1, Math.ceil(diff / 3));
         return Math.min(100, curr + step);
       });
-    }, 20);
+    }, 16);
 
     return () => clearInterval(interval);
   }, [isColdStart, isDismissed, targetProgress]);
 
-  // ─── 4. Dismissal sequence ────────────────────────────────────────────────
+  // 4. Dismissal Sequence
   useEffect(() => {
-    if (isColdStart !== true || isDismissed || isTransitioningRef.current) return;
+    if (!isColdStart || isDismissed || isTransitioningRef.current) return;
 
-    if (progress >= 100 && targetProgress >= 100) {
+    // For unauthenticated visitor reaching login page: maintain 1.8s branding duration & 300ms smooth fade
+    if (isUnauthenticated || isLoginPage) {
+      if (progress >= 100 && targetProgress >= 100) {
+        isTransitioningRef.current = true;
+
+        const elapsed = Date.now() - (mountTimeRef.current || Date.now());
+        const remaining = Math.max(0, MIN_LAUNCH_DURATION_MS - elapsed);
+
+        const holdTimer = setTimeout(() => {
+          setIsFadingOut(true);
+          setTimeout(() => setIsDismissed(true), 300);
+        }, remaining);
+
+        return () => clearTimeout(holdTimer);
+      }
+      return;
+    }
+
+    // For authenticated user: dismiss workspace loader immediately when sync completes
+    if (isHydrated && isInitialSyncComplete && progress >= 100 && targetProgress >= 100) {
       isTransitioningRef.current = true;
 
       const holdTimer = setTimeout(() => {
         setIsFadingOut(true);
-        setTimeout(() => setIsDismissed(true), 300);
-      }, 250);
+        setTimeout(() => setIsDismissed(true), 250);
+      }, 150);
 
       return () => clearTimeout(holdTimer);
     }
-  }, [isColdStart, progress, targetProgress, isDismissed]);
+  }, [isColdStart, isHydrated, isInitialSyncComplete, progress, targetProgress, isDismissed, isUnauthenticated, isLoginPage]);
 
-  // Render overlay after mount for cold start until dismissed
-  const showOverlay = mounted && isColdStart === true && !isDismissed;
+  const showOverlay = isColdStart && !isDismissed;
 
   return (
     <>
-      {children}
+      <div className={showOverlay ? "hidden" : "block"}>
+        {children}
+      </div>
 
       {showOverlay && (
         <div

@@ -153,23 +153,17 @@
   --sab: 0px;
 }
 
-/* Apply safe-area values ONLY on installed iOS PWAs */
-html[data-ios-standalone="true"] {
-  --sat: env(safe-area-inset-top, 0px);
-  --sab: env(safe-area-inset-bottom, 0px);
+/* Apply safe-area values on installed PWAs */
+@media all and (display-mode: standalone) {
+  :root {
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+  }
+
+  [data-app-shell] {
+    padding-bottom: calc(4rem + var(--sab)) !important;
+  }
 }
 
-html[data-ios-standalone="true"] [data-app-shell] {
-  padding-bottom: calc(4rem + var(--sab)) !important;
-}
 
-/* Frame-0 pre-hydration cover for cold starts (slate-950) */
-html[data-startup="cold"] body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 99;
-  background-color: #020617;
-  pointer-events: all;
-}
 

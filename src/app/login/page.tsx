@@ -18,7 +18,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen w-full flex flex-col justify-between p-6 bg-background text-foreground overflow-hidden select-none">
+    <div className="relative min-h-screen w-full flex flex-col justify-between p-6 bg-background text-foreground overflow-hidden select-none animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
       {/* Soft Background Depth & Gradient Orbs */}
       <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-gradient-to-b from-primary/15 via-primary/5 to-transparent rounded-full blur-3xl pointer-events-none" />
       <div className="absolute top-1/3 -right-32 w-80 h-80 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
