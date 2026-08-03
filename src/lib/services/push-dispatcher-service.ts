@@ -2,6 +2,7 @@
 
 import { db } from "@/lib/db/client";
 import { shifts } from "@/lib/db/schema/shifts";
+import { users } from "@/lib/db/schema/users";
 import { pushSubscriptions } from "@/lib/db/schema/push-subscriptions";
 import { pushDeliveryLogs, pushExecutionRuns, pushExecutionLocks } from "@/lib/db/schema/push-deliveries";
 import { sendServerWebPush, type ServerPushPayload } from "./web-push-server";
@@ -80,17 +81,24 @@ export class PushDispatcherService {
           return;
         }
 
-        // 3. Batch load active subscriptions for all shift owners
+        // 3. Batch load active subscriptions & user display names for shift owners
         const userIds = Array.from(new Set(dueShifts.map((s) => s.userId).filter(Boolean))) as string[];
 
-        const activeSubscriptions = userIds.length > 0
-          ? await db.select().from(pushSubscriptions).where(inArray(pushSubscriptions.userId, userIds))
-          : await db.select().from(pushSubscriptions); // Fallback for single tenant/demo subscriptions
+        const [activeSubscriptions, userRecords] = await Promise.all([
+          userIds.length > 0
+            ? db.select().from(pushSubscriptions).where(inArray(pushSubscriptions.userId, userIds))
+            : db.select().from(pushSubscriptions),
+          userIds.length > 0
+            ? db.select().from(users).where(inArray(users.id, userIds))
+            : [],
+        ]);
 
         if (activeSubscriptions.length === 0) {
           console.log("[PushDispatcher] No active device subscriptions found for due shifts.");
           return;
         }
+
+        const userMap = new Map(userRecords.map((u) => [u.id, u.name]));
 
         // 4. Batch load existing delivery logs to verify idempotency
         const notificationIds = dueShifts.map(
@@ -123,6 +131,8 @@ export class PushDispatcherService {
           const scheduledMs = shift.reminderScheduledTime ? new Date(shift.reminderScheduledTime).getTime() : nowMs;
           const deliveryDelayMs = Math.max(0, nowMs - scheduledMs);
 
+          const doctorName = shift.userId ? userMap.get(shift.userId) : undefined;
+
           for (const sub of targetSubs) {
             const idempotencyKey = `${notificationId}:${sub.endpoint}`;
 
@@ -139,6 +149,7 @@ export class PushDispatcherService {
               type: "shift_reminder",
               shiftId: shift.id,
               department: shift.department,
+              doctorName,
               reminderScheduledTime: shift.reminderScheduledTime || undefined,
             });
 

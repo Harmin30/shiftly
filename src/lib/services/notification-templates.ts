@@ -7,6 +7,7 @@ export interface TemplateOptions {
   type: NotificationType;
   shiftId?: string;
   department?: string;
+  doctorName?: string;
   reminderScheduledTime?: string;
   customTitle?: string;
   customBody?: string;
@@ -33,7 +34,27 @@ export class NotificationTemplateFactory {
   public static createPayload(options: TemplateOptions): FormattedNotificationPayload {
     const timestamp = new Date().toISOString();
     const deepLink = options.deepLink || "/home";
-    const departmentName = options.department ? options.department.trim() : "your department";
+
+    // Format dynamic doctor display name with robust case-insensitive prefix parsing
+    let doctorDisplayName = options.doctorName ? options.doctorName.trim() : "";
+    if (doctorDisplayName) {
+      const lower = doctorDisplayName.toLowerCase();
+      if (lower.startsWith("dr. ")) {
+        doctorDisplayName = `Dr. ${doctorDisplayName.slice(4).trim()}`;
+      } else if (lower.startsWith("dr.")) {
+        doctorDisplayName = `Dr. ${doctorDisplayName.slice(3).trim()}`;
+      } else if (lower.startsWith("dr ")) {
+        doctorDisplayName = `Dr. ${doctorDisplayName.slice(3).trim()}`;
+      } else {
+        doctorDisplayName = `Dr. ${doctorDisplayName}`;
+      }
+    }
+
+    // Format dynamic department text
+    const rawDept = options.department ? options.department.trim() : "";
+    const deptText = rawDept
+      ? (rawDept.toLowerCase().endsWith("department") ? rawDept : `${rawDept} department`)
+      : "your department";
 
     let title = options.customTitle || "Shiftly Update";
     let body = options.customBody || "You have a new shift update.";
@@ -41,14 +62,18 @@ export class NotificationTemplateFactory {
 
     switch (options.type) {
       case "shift_reminder": {
-        title = "🔔 Mid-Shift Check-in";
-        body = `Still working in ${departmentName}?\nDon't forget to update your shift.`;
+        title = options.customTitle || (
+          doctorDisplayName
+            ? `🩺 ${doctorDisplayName} — Quick Check-in`
+            : "🩺 Quick Shift Check-in"
+        );
+        body = options.customBody || `Are you still working in the ${deptText}?\n\nDon't forget to update your shift.`;
         tag = options.shiftId ? `shift-reminder-${options.shiftId}` : "shift-reminder";
         break;
       }
       case "department_alert": {
-        title = "🚨 Department Transfer Alert";
-        body = `Your shift location updated to ${departmentName}.`;
+        title = options.customTitle || "🚨 Department Transfer Alert";
+        body = options.customBody || `Your shift location updated to ${deptText}.`;
         tag = options.shiftId ? `department-alert-${options.shiftId}` : "department-alert";
         break;
       }
@@ -59,8 +84,8 @@ export class NotificationTemplateFactory {
         break;
       }
       case "test_notification": {
-        title = "🔔 Shiftly Test Notification";
-        body = "Push notifications are active and working on this device.";
+        title = options.customTitle || "🔔 Shiftly Test Notification";
+        body = options.customBody || "Push notifications are active and working on this device.";
         tag = "test-notification";
         break;
       }
