@@ -15,9 +15,12 @@ export function BottomNav({ className, ...props }: BottomNavProps) {
   return (
     <nav
       className={cn(
-        "fixed bottom-0 left-0 right-0 z-40 flex h-16 w-full items-center justify-around border-t border-border/60 bg-background/95 backdrop-blur px-2 md:hidden",
+        "fixed bottom-0 left-0 right-0 z-40 flex min-h-[4rem] w-full items-center justify-around border-t border-border/60 bg-background/95 backdrop-blur px-2 md:hidden",
         className
       )}
+      style={{
+        paddingBottom: "var(--sab)",
+      }}
       {...props}
     >
       {mainItems.map((item) => {

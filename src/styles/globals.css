@@ -146,3 +146,30 @@
     font-family: var(--font-sans);
   }
 }
+
+/* Safe-area variables — default to 0px everywhere (Android, Desktop, standard Web Safari) */
+:root {
+  --sat: 0px;
+  --sab: 0px;
+}
+
+/* Apply safe-area values ONLY on installed iOS PWAs */
+html[data-ios-standalone="true"] {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+}
+
+html[data-ios-standalone="true"] [data-app-shell] {
+  padding-bottom: calc(4rem + var(--sab)) !important;
+}
+
+/* Frame-0 pre-hydration cover for cold starts (slate-950) */
+html[data-startup="cold"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  background-color: #020617;
+  pointer-events: all;
+}
+

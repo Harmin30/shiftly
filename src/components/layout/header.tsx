@@ -16,10 +16,14 @@ export function Header({ className, ...props }: HeaderProps) {
   return (
     <header
       className={cn(
-        "sticky top-0 z-20 flex h-16 w-full items-center justify-between border-b border-border/40 bg-background/95 backdrop-blur px-4 sm:px-6 transition-all duration-300",
+        "sticky top-0 z-20 flex w-full items-center justify-between border-b border-border/40 bg-background/95 backdrop-blur px-4 sm:px-6 transition-all duration-300",
         isCollapsed ? "md:pl-[72px]" : "md:pl-[280px]",
         className
       )}
+      style={{
+        height: "calc(4rem + var(--sat))",
+        paddingTop: "var(--sat)",
+      }}
       {...props}
     >
       {/* Left Toolbar / Mobile Brand */}

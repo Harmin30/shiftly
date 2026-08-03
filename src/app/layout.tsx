@@ -51,9 +51,15 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen bg-background text-foreground`}
       >
+        {/* Inline script for pre-hydration cold-start cover & iOS standalone detection */}
+        <script
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var doc=document.documentElement;var isIOSStandalone=Boolean(window.navigator.standalone||(/iPhone|iPad|iPod/.test(navigator.userAgent)&&window.matchMedia('(display-mode: standalone)').matches));if(isIOSStandalone){doc.setAttribute('data-ios-standalone','true');}var k='shiftly_last_active_time',t=180000,s=localStorage.getItem(k);if(!s||(Date.now()-+s)>t){doc.setAttribute('data-startup','cold');}}catch(e){}})()`,
+          }}
+        />
         <AppProviders>{children}</AppProviders>
       </body>
     </html>
-
   );
 }

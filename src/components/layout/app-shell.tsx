@@ -17,7 +17,7 @@ function AppShellInner({ children, className, ...props }: AppShellInnerProps) {
   const { isCollapsed } = useAppShell();
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col antialiased pb-16 md:pb-0">
+    <div data-app-shell className="min-h-screen bg-background text-foreground flex flex-col antialiased pb-16 md:pb-0">
       <Sidebar />
       <Header />
       <main

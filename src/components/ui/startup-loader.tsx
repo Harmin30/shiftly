@@ -26,18 +26,24 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
 
   const isTransitioningRef = useRef(false);
 
-  // ─── 1. Cold-start detection ──────────────────────────────────────────────
-  // Runs only on the client after hydration (inside useEffect).
-  // Never runs during SSR — keeps server/client renders identical.
+  // ─── 1. Cold-start detection & pre-hydration handoff ─────────────────────
   useEffect(() => {
+    // Check if pre-hydration inline script set data-startup="cold"
+    const hasPrehydrationColdFlag =
+      document.documentElement.getAttribute("data-startup") === "cold";
+
     const lastActiveStr = localStorage.getItem(LAST_ACTIVE_KEY);
     const now = Date.now();
 
-    let cold = true;
-    if (lastActiveStr) {
-      const lastActive = parseInt(lastActiveStr, 10);
-      if (!isNaN(lastActive) && now - lastActive < INACTIVITY_THRESHOLD_MS) {
-        cold = false;
+    let cold = hasPrehydrationColdFlag;
+    if (!cold) {
+      if (!lastActiveStr) {
+        cold = true;
+      } else {
+        const lastActive = parseInt(lastActiveStr, 10);
+        if (isNaN(lastActive) || now - lastActive >= INACTIVITY_THRESHOLD_MS) {
+          cold = true;
+        }
       }
     }
 
@@ -50,11 +56,13 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
         setIsColdStart(true);
         setTargetProgress(20);
       }
+      // Remove frame-0 pre-hydration CSS cover now that React loader state is active
+      document.documentElement.removeAttribute("data-startup");
       channel.port1.close();
     };
     channel.port2.postMessage(null);
 
-    // Keep the activity timestamp fresh so subsequent opens know not to cold-start
+    // Keep activity timestamp fresh so subsequent quick opens skip cold start
     const updateActivity = () => {
       try {
         localStorage.setItem(LAST_ACTIVE_KEY, Date.now().toString());
@@ -81,8 +89,6 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
   }, []);
 
   // ─── 2. Startup initialization coordinator ────────────────────────────────
-  // Advances stage targets only when corresponding real work is done.
-  // Stages run in strict order; each requires the previous target to be reached.
   useEffect(() => {
     if (isColdStart !== true || isDismissed) return;
 
@@ -135,7 +141,6 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
   }, [isColdStart, isDismissed, targetProgress]);
 
   // ─── 4. Dismissal sequence ────────────────────────────────────────────────
-  // Hold at 100% for 250 ms, then fade over 300 ms.
   useEffect(() => {
     if (isColdStart !== true || isDismissed || isTransitioningRef.current) return;
 
@@ -151,18 +156,7 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
     }
   }, [isColdStart, progress, targetProgress, isDismissed]);
 
-  // ─── Render ───────────────────────────────────────────────────────────────
-  //
-  // IMPORTANT: We render {children} unconditionally and without any wrapper
-  // that would differ between server and client. The loader overlay is
-  // position:fixed so it covers the viewport without touching children's DOM.
-  //
-  // This guarantees the server-rendered HTML is identical to the client's
-  // initial render — zero hydration mismatch.
-  //
-  // The overlay is only added *after* mount (mounted === true), so it never
-  // appears in SSR output at all.
-
+  // Render overlay after mount for cold start until dismissed
   const showOverlay = mounted && isColdStart === true && !isDismissed;
 
   return (
@@ -175,6 +169,10 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
             "fixed inset-0 z-[100] flex flex-col items-center justify-center bg-slate-950 text-white p-6 transition-all duration-300 ease-out select-none",
             isFadingOut ? "opacity-0 scale-105 pointer-events-none" : "opacity-100 scale-100"
           )}
+          style={{
+            paddingTop: "calc(1.5rem + var(--sat))",
+            paddingBottom: "calc(1.5rem + var(--sab))",
+          }}
         >
           {/* Ambient glow */}
           <div className="absolute h-72 w-72 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none animate-pulse" />
