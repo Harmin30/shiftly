@@ -83,10 +83,12 @@ const MICRO_PARTICLES = Array.from({ length: 8 }).map((_, i) => {
 type Phase = "editing" | "submitting" | "success" | "closing";
 
 /**
- * Synthesizes a warm, premium ascending tri-tone success chime (~220ms)
- * using Web Audio API. Requires zero external audio files and fails gracefully.
+ * Synthesizes the iconic, cheerful Google Pay / Order Placement payment success chime (<220ms).
+ * Step 1: A5 (880 Hz) at t=0ms
+ * Step 2: C#6 (1108.7 Hz) at t=40ms
+ * Step 3: Bright A6 (1760 Hz) + E6 (1318.5 Hz) peak payment ping at t=80ms
  */
-function playAppleSuccessChime() {
+function playGooglePaymentSuccessChime() {
   try {
     const AudioContextClass =
       window.AudioContext ||
@@ -102,34 +104,57 @@ function playAppleSuccessChime() {
     const now = ctx.currentTime;
     const duration = 0.22; // 220 ms
 
-    // Ascending Tri-tone Chord: E5 (659.25 Hz), A5 (880.00 Hz), C#6 (1108.73 Hz)
-    const tones = [
-      { freq: 659.25, timeOffset: 0, gain: 0.08 },
-      { freq: 880.00, timeOffset: 0.04, gain: 0.10 },
-      { freq: 1108.73, timeOffset: 0.08, gain: 0.12 },
-    ];
+    // Note 1 (t = 0ms): A5 (880 Hz)
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = "sine";
+    osc1.frequency.setValueAtTime(880, now);
+    gain1.gain.setValueAtTime(0.12, now);
+    gain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.10);
+    osc1.connect(gain1);
+    gain1.connect(ctx.destination);
+    osc1.start(now);
+    osc1.stop(now + 0.10);
 
-    tones.forEach(({ freq, timeOffset, gain }) => {
-      const osc = ctx.createOscillator();
-      const gainNode = ctx.createGain();
+    // Note 2 (t = 40ms): C#6 (1108.7 Hz)
+    const osc2 = ctx.createOscillator();
+    const gain2 = ctx.createGain();
+    osc2.type = "sine";
+    osc2.frequency.setValueAtTime(1108.7, now + 0.04);
+    gain2.gain.setValueAtTime(0, now);
+    gain2.gain.setValueAtTime(0.14, now + 0.04);
+    gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    osc2.connect(gain2);
+    gain2.connect(ctx.destination);
+    osc2.start(now + 0.04);
+    osc2.stop(now + 0.14);
 
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, now + timeOffset);
+    // Note 3 - Peak Payment Ping (t = 80ms): Bright High A6 (1760 Hz) + E6 (1318.5 Hz)
+    const osc3a = ctx.createOscillator();
+    const osc3b = ctx.createOscillator();
+    const gain3 = ctx.createGain();
 
-      gainNode.gain.setValueAtTime(0, now);
-      gainNode.gain.setValueAtTime(gain, now + timeOffset);
-      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc3a.type = "sine";
+    osc3b.type = "sine";
+    osc3a.frequency.setValueAtTime(1760, now + 0.08);
+    osc3b.frequency.setValueAtTime(1318.5, now + 0.08);
 
-      osc.connect(gainNode);
-      gainNode.connect(ctx.destination);
+    gain3.gain.setValueAtTime(0, now);
+    gain3.gain.setValueAtTime(0.18, now + 0.08);
+    gain3.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
-      osc.start(now + timeOffset);
-      osc.stop(now + duration);
-    });
+    osc3a.connect(gain3);
+    osc3b.connect(gain3);
+    gain3.connect(ctx.destination);
+
+    osc3a.start(now + 0.08);
+    osc3b.start(now + 0.08);
+    osc3a.stop(now + duration);
+    osc3b.stop(now + duration);
 
     setTimeout(() => {
       ctx.close().catch(() => {});
-    }, 350);
+    }, 300);
   } catch {
     // Fail gracefully if audio is blocked or unavailable
   }
@@ -166,8 +191,8 @@ export function MoodSheet({
 
     // Wait 250ms for DOM element mount and checkmark animation placement
     const timer = setTimeout(() => {
-      // 1. Play Soft Premium Ascending Tri-tone Success Chime
-      playAppleSuccessChime();
+      // 1. Play Google Pay / Order Placement Success Chime
+      playGooglePaymentSuccessChime();
 
       // 2. Trigger 25ms Haptic Vibration on Checkmark Completion
       if (typeof window !== "undefined" && "vibrate" in navigator) {
