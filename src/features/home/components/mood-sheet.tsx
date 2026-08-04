@@ -82,6 +82,59 @@ const MICRO_PARTICLES = Array.from({ length: 8 }).map((_, i) => {
 
 type Phase = "editing" | "submitting" | "success" | "closing";
 
+/**
+ * Synthesizes a warm, premium ascending tri-tone success chime (~220ms)
+ * using Web Audio API. Requires zero external audio files and fails gracefully.
+ */
+function playAppleSuccessChime() {
+  try {
+    const AudioContextClass =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+
+    if (!AudioContextClass) return;
+
+    const ctx = new AudioContextClass();
+    if (ctx.state === "suspended") {
+      ctx.resume();
+    }
+
+    const now = ctx.currentTime;
+    const duration = 0.22; // 220 ms
+
+    // Ascending Tri-tone Chord: E5 (659.25 Hz), A5 (880.00 Hz), C#6 (1108.73 Hz)
+    const tones = [
+      { freq: 659.25, timeOffset: 0, gain: 0.08 },
+      { freq: 880.00, timeOffset: 0.04, gain: 0.10 },
+      { freq: 1108.73, timeOffset: 0.08, gain: 0.12 },
+    ];
+
+    tones.forEach(({ freq, timeOffset, gain }) => {
+      const osc = ctx.createOscillator();
+      const gainNode = ctx.createGain();
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + timeOffset);
+
+      gainNode.gain.setValueAtTime(0, now);
+      gainNode.gain.setValueAtTime(gain, now + timeOffset);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc.connect(gainNode);
+      gainNode.connect(ctx.destination);
+
+      osc.start(now + timeOffset);
+      osc.stop(now + duration);
+    });
+
+    setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 350);
+  } catch {
+    // Fail gracefully if audio is blocked or unavailable
+  }
+}
+
 export function MoodSheet({
   isOpen,
   onClose,
@@ -107,50 +160,70 @@ export function MoodSheet({
 
   const contextualMessage = useMemo(() => getContextualMessage(shift), [shift]);
 
-  // Subtle Premium Confetti Trigger (2 micro-bursts centered on success icon)
+  // Synchronized Completion Effects: Chime, 25ms Haptics, and Confetti Burst
   useEffect(() => {
-    if (phase !== "success" || shouldReduceMotion) return;
+    if (phase !== "success") return;
 
+    // Wait 250ms for DOM element mount and checkmark animation placement
     const timer = setTimeout(() => {
-      let origin = { x: 0.5, y: 0.45 };
-      if (iconRef.current) {
-        const rect = iconRef.current.getBoundingClientRect();
-        origin = {
-          x: (rect.left + rect.width / 2) / window.innerWidth,
-          y: (rect.top + rect.height / 2) / window.innerHeight,
-        };
+      // 1. Play Soft Premium Ascending Tri-tone Success Chime
+      playAppleSuccessChime();
+
+      // 2. Trigger 25ms Haptic Vibration on Checkmark Completion
+      if (typeof window !== "undefined" && "vibrate" in navigator) {
+        try {
+          navigator.vibrate(25);
+        } catch {
+          // ignore unsupported vibration
+        }
       }
 
-      const colors = ["#3b82f6", "#10b981", "#ffffff", "#e5e7eb", "#f59e0b"];
+      // 3. Emit Confetti directly from checkmark base (lower positioning)
+      if (!shouldReduceMotion) {
+        let origin = { x: 0.5, y: 0.65 }; // Default lower origin fallback
+        if (iconRef.current) {
+          const rect = iconRef.current.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            origin = {
+              x: (rect.left + rect.width / 2) / window.innerWidth,
+              y: (rect.top + rect.height * 0.65) / window.innerHeight, // Positioned right at checkmark base
+            };
+          }
+        }
 
-      // Burst 1: Wider spread elegant burst covering the modal area
-      confetti({
-        particleCount: 28,
-        spread: 100,
-        startVelocity: 28,
-        ticks: 160,
-        gravity: 0.75,
-        scalar: 0.7,
-        colors,
-        origin,
-        disableForReducedMotion: true,
-      });
+        const colors = ["#3b82f6", "#10b981", "#ffffff", "#e5e7eb", "#f59e0b"];
 
-      // Burst 2: Secondary wide-angle burst covering outer section
-      setTimeout(() => {
+        // Burst 1: Initial upward/outward burst starting directly from checkmark base
         confetti({
-          particleCount: 16,
-          spread: 120,
-          startVelocity: 24,
+          particleCount: 28,
+          angle: 90,
+          spread: 100,
+          startVelocity: 26,
           ticks: 160,
           gravity: 0.8,
-          scalar: 0.65,
+          scalar: 0.7,
           colors,
           origin,
           disableForReducedMotion: true,
         });
-      }, 100);
-    }, 200);
+
+        // Burst 2: Wide-angle secondary spread 100ms later
+        setTimeout(() => {
+          confetti({
+            particleCount: 16,
+            angle: 90,
+            spread: 120,
+            startVelocity: 22,
+            ticks: 160,
+            gravity: 0.85,
+            scalar: 0.65,
+            colors,
+            origin,
+            disableForReducedMotion: true,
+          });
+        }, 100);
+      }
+    }, 250);
 
     return () => clearTimeout(timer);
   }, [phase, shouldReduceMotion]);
