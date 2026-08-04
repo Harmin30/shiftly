@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useMounted } from "@/hooks/use-mounted";
 import { useWorkJournalStore } from "@/lib/store";
 import { isReminderDue } from "@/lib/services/shift-reminder-service";
 import { DepartmentTransferDialog } from "@/features/home/components/department-transfer-dialog";
@@ -37,6 +38,7 @@ function formatTime(isoString?: string): string {
 }
 
 export function DeveloperTools() {
+
   const {
     data,
     confirmCurrentDepartment,
@@ -49,11 +51,7 @@ export function DeveloperTools() {
 
   const [isOpen, setIsOpen] = useState(false);
   const [isTransferDialogOpen, setIsTransferDialogOpen] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
+  const isMounted = useMounted();
 
   if (!isDev || !isMounted) return null;
 

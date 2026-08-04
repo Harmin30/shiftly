@@ -1,43 +1,26 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useSyncExternalStore } from "react";
+
+function subscribe(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("online", callback);
+  window.addEventListener("offline", callback);
+  return () => {
+    window.removeEventListener("online", callback);
+    window.removeEventListener("offline", callback);
+  };
+}
+
+function getSnapshot(): boolean {
+  return typeof navigator !== "undefined" ? navigator.onLine : true;
+}
+
+function getServerSnapshot(): boolean {
+  return true;
+}
 
 export function useNetworkStatus() {
-  const [isOnline, setIsOnline] = useState<boolean>(true);
-  const [isSlow, setIsSlow] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    // Read browser online state after initial hydration
-    setIsOnline(navigator.onLine);
-
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-
-    const connection = (
-      navigator as unknown as {
-        connection?: { effectiveType?: string; rtt?: number };
-      }
-    ).connection;
-
-    if (connection) {
-      setIsSlow(
-        Boolean(
-          connection.effectiveType === "2g" ||
-            (connection.rtt && connection.rtt > 1000)
-        )
-      );
-    }
-
-    return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
-    };
-  }, []);
-
-  return { isOnline, isSlow };
+  const isOnline = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  return { isOnline, isSlow: false };
 }

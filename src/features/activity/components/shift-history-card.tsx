@@ -1,9 +1,17 @@
 "use client";
 
 import type { PersonalShift, ShiftMood } from "@/lib/store/types";
-import { Building2, Stethoscope, Clock, Smile, Meh, Frown, FileText } from "lucide-react";
-import { StatusBadge, type StatusBadgeProps } from "@/features/home/components";
-import { computeShiftAnalytics, getDepartmentTimeline } from "@/features/activity/utils/activity-utils";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faClock,
+  faHospital,
+  faCircleCheck,
+  faFaceSmile,
+  faFaceMeh,
+  faFaceFrown,
+  faStethoscope,
+} from "@fortawesome/free-solid-svg-icons";
+import { computeShiftAnalytics } from "@/features/activity/utils/activity-utils";
 
 export interface ShiftHistoryCardProps {
   shift: PersonalShift;
@@ -14,12 +22,12 @@ function getMoodIcon(mood?: ShiftMood) {
   switch (mood) {
     case "great":
     case "good":
-      return <Smile className="h-3.5 w-3.5 text-emerald-500 shrink-0" />;
+      return <FontAwesomeIcon icon={faFaceSmile} className="text-emerald-500 text-xs shrink-0" />;
     case "normal":
-      return <Meh className="h-3.5 w-3.5 text-amber-500 shrink-0" />;
+      return <FontAwesomeIcon icon={faFaceMeh} className="text-amber-500 text-xs shrink-0" />;
     case "tough":
     case "exhausting":
-      return <Frown className="h-3.5 w-3.5 text-rose-500 shrink-0" />;
+      return <FontAwesomeIcon icon={faFaceFrown} className="text-rose-500 text-xs shrink-0" />;
     default:
       return null;
   }
@@ -53,90 +61,79 @@ export function ShiftHistoryCard({ shift, onClick }: ShiftHistoryCardProps) {
 
   const workedDuration = analytics.workedTimeFormatted;
   const timingsDisplay = analytics.timingsDisplay;
+  const overtimeMins = analytics.overtimeMinutes;
 
-  const timeline = getDepartmentTimeline(shift);
-  const isMultiSegment = timeline.length > 1;
+  const shiftTypeLabel = shift.shiftType
+    ? shift.shiftType.charAt(0).toUpperCase() + shift.shiftType.slice(1)
+    : "Custom";
 
   return (
     <button
       type="button"
       onClick={() => onClick(shift)}
-      className="w-full text-left p-4 rounded-2xl bg-card border border-border/60 hover:border-primary/40 shadow-2xs hover:shadow-xs transition-all space-y-2.5 cursor-pointer group active:scale-[0.99]"
+      className="w-full text-left p-3.5 sm:p-4 rounded-2xl bg-card border border-border/50 hover:border-primary/40 shadow-2xs hover:shadow-xs transition-all space-y-2 cursor-pointer group active:scale-[0.99] min-h-[44px]"
     >
-      {/* Top Row: Shift Name & Status */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-lg">
-            {formattedDate}
-          </span>
-          <h4 className="text-sm font-bold text-foreground group-hover:text-primary transition-colors">
-            {shift.shiftName || `${shift.shiftType.charAt(0).toUpperCase() + shift.shiftType.slice(1)} Shift`}
+      {/* Top Row: Title + Status + Date Chip */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 pr-2">
+          <h4 className="text-sm font-bold text-foreground group-hover:text-primary transition-colors truncate">
+            {shift.shiftName || `${shiftTypeLabel} Shift`}
           </h4>
+          <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0 flex items-center gap-1">
+            <FontAwesomeIcon icon={faCircleCheck} className="text-[10px]" />
+            <span className="capitalize">{shift.status === "on_break" ? "On Break" : shift.status}</span>
+          </span>
         </div>
 
-        <StatusBadge status={(shift.status === "on_break" ? "on_break" : shift.status) as StatusBadgeProps["status"]} />
-      </div>
-
-      {/* Timings */}
-      <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-foreground">
-        <Clock className="h-3.5 w-3.5 text-primary shrink-0" />
-        <span>{timingsDisplay}</span>
-      </div>
-
-      {/* Location: Hospital & Department Timeline */}
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-1 text-xs text-muted-foreground font-semibold">
-          <Building2 className="h-3.5 w-3.5 text-primary shrink-0" />
-          <span>{shift.hospital}</span>
-        </div>
-
-        {isMultiSegment ? (
-          <div className="space-y-1.5 pt-1 border-t border-border/30">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-              Department Timeline
-            </span>
-            <div className="space-y-1.5 pl-1 border-l-2 border-primary/30">
-              {timeline.map((item) => (
-                <div key={item.id} className="flex items-center justify-between text-xs pl-2">
-                  <div className="flex items-center gap-1.5">
-                    <Stethoscope className="h-3 w-3 text-primary shrink-0" />
-                    <span className="font-bold text-foreground">{item.department}</span>
-                  </div>
-                  <div className="flex items-center gap-1 text-[11px] font-mono">
-                    <span className="text-muted-foreground">{item.startTime} - {item.endTime}</span>
-                    <span className="font-extrabold text-primary">({item.formattedDuration})</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1 text-xs text-muted-foreground font-semibold">
-            <Stethoscope className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-            <span>{shift.department}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Bottom Row: Worked Duration & Optional Mood */}
-      <div className="flex items-center justify-between pt-1 border-t border-border/40 text-xs">
-        <span className="font-mono font-bold text-foreground bg-muted/40 px-2 py-0.5 rounded-md">
-          Worked {workedDuration}
+        <span className="text-[11px] font-medium text-muted-foreground bg-muted/40 px-2.5 py-0.5 rounded-full shrink-0 border border-border/30">
+          {formattedDate}
         </span>
+      </div>
 
-        {shift.mood && (
-          <div className="flex items-center gap-1 text-muted-foreground font-semibold">
-            {getMoodIcon(shift.mood)}
-            <span>{getMoodLabel(shift.mood)}</span>
-          </div>
+      {/* Timings & Worked Duration */}
+      <div className="flex items-center justify-between text-xs text-muted-foreground pt-0.5">
+        <div className="flex items-center gap-1.5 font-mono font-medium">
+          <FontAwesomeIcon icon={faClock} className="text-primary text-xs shrink-0" />
+          <span className="font-bold text-foreground">{timingsDisplay}</span>
+        </div>
+        <div className="flex items-center gap-1 font-mono">
+          <span className="text-[11px]">Worked</span>
+          <strong className="text-foreground font-bold">{workedDuration}</strong>
+        </div>
+      </div>
+
+      {/* Location: Hospital & Department (Compact Dot Separator) */}
+      <div className="flex items-center justify-between text-xs text-muted-foreground pt-0.5">
+        <div className="flex items-center gap-1.5 font-medium truncate pr-2">
+          <FontAwesomeIcon icon={faHospital} className="text-primary text-xs shrink-0" />
+          <span className="font-bold text-foreground">{shift.hospital}</span>
+          <span>•</span>
+          <FontAwesomeIcon icon={faStethoscope} className="text-muted-foreground text-[10px] shrink-0" />
+          <span>{shift.department}</span>
+        </div>
+
+        {overtimeMins > 0 && (
+          <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 shrink-0">
+            +{Math.round((overtimeMins / 60) * 10) / 10}h OT
+          </span>
         )}
       </div>
 
-      {/* Optional Single-Line Notes Preview (Hidden completely if empty) */}
-      {shift.notes?.trim() && (
-        <div className="flex items-center gap-1.5 pt-0.5 text-[11px] text-muted-foreground line-clamp-1">
-          <FileText className="h-3 w-3 text-primary shrink-0" />
-          <span className="truncate italic">&quot;{shift.notes}&quot;</span>
+      {/* Bottom Row: Mood / Notes Preview (No redundant View Details button) */}
+      {(shift.mood || shift.notes?.trim()) && (
+        <div className="flex items-center justify-between pt-1.5 border-t border-border/30 text-xs">
+          <div className="truncate pr-2">
+            {shift.mood ? (
+              <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                {getMoodIcon(shift.mood)}
+                <span>{getMoodLabel(shift.mood)}</span>
+              </span>
+            ) : shift.notes?.trim() ? (
+              <span className="text-xs text-muted-foreground truncate italic">
+                &quot;{shift.notes}&quot;
+              </span>
+            ) : null}
+          </div>
         </div>
       )}
     </button>

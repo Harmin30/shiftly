@@ -2,7 +2,7 @@ import type { PersonalShift } from "@/lib/store/types";
 import { parseTimestampMs, formatExactWorkedDuration } from "@/features/shifts/utils/shift-time-utils";
 import { ShiftTimingEngine } from "@/features/shifts/utils/shift-timing-engine";
 
-export type TimeRange = "week" | "month";
+export type TimeRange = "week" | "month" | "custom";
 
 export interface AnalyticsPeriod {
   start: string; // ISO date "YYYY-MM-DD"
@@ -250,6 +250,52 @@ export function buildAnalytics(options: {
 }
 
 /**
+ * Helper to build week period bounds for buildAnalytics
+ */
+export function buildWeekPeriod(referenceDate: Date = new Date()): AnalyticsPeriod {
+  const d = new Date(referenceDate);
+  const day = d.getDay() === 0 ? 7 : d.getDay();
+  const monday = new Date(d);
+  monday.setDate(d.getDate() - day + 1);
+
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
+  const startIso = monday.toISOString().split("T")[0];
+  const endIso = sunday.toISOString().split("T")[0];
+
+  const startLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(monday);
+  const endLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(sunday);
+
+  return {
+    start: startIso,
+    end: endIso,
+    label: `${startLabel} – ${endLabel}`,
+  };
+}
+
+/**
+ * Helper to build custom date range period bounds for buildAnalytics
+ */
+export function buildCustomPeriod(startDateIso: string, endDateIso: string): AnalyticsPeriod {
+  const startObj = new Date(startDateIso + "T00:00:00");
+  const endObj = new Date(endDateIso + "T00:00:00");
+
+  const startLabel = isNaN(startObj.getTime())
+    ? startDateIso
+    : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(startObj);
+  const endLabel = isNaN(endObj.getTime())
+    ? endDateIso
+    : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(endObj);
+
+  return {
+    start: startDateIso,
+    end: endDateIso,
+    label: `${startLabel} – ${endLabel}`,
+  };
+}
+
+/**
  * Helper to build month period bounds for buildAnalytics
  */
 export function buildMonthPeriod(targetMonthDate: Date): AnalyticsPeriod {
@@ -325,19 +371,21 @@ export function getDepartmentTimeline(shift: PersonalShift): DepartmentTimelineI
 }
 
 /**
- * Filters shifts by selected month, search term, shift type, and day filter
+ * Filters shifts by selected period, search term, shift type, and day filter
  */
 export function filterShifts(
   shifts: PersonalShift[],
-  targetMonthDate: Date,
+  targetPeriodOrMonth: Date | AnalyticsPeriod,
   searchTerm: string,
   typeFilter: string,
   selectedDayIso?: string
 ): PersonalShift[] {
-  const period = buildMonthPeriod(targetMonthDate);
+  const period = targetPeriodOrMonth instanceof Date
+    ? buildMonthPeriod(targetPeriodOrMonth)
+    : targetPeriodOrMonth;
 
   return shifts.filter((s) => {
-    // Must belong to selected month
+    // Must belong to selected period
     if (s.date < period.start || s.date > period.end) return false;
 
     // Status filter: completed or active

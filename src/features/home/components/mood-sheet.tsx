@@ -175,13 +175,15 @@ export function MoodSheet({
   const iconRef = useRef<HTMLDivElement>(null);
 
   // Reset internal state on sheet open
-  useEffect(() => {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
     if (isOpen) {
       setPhase("editing");
       setSelectedMood(initialMood || "good");
       setNotes(initialNotes);
     }
-  }, [isOpen, initialMood, initialNotes]);
+  }
 
   const contextualMessage = useMemo(() => getContextualMessage(shift), [shift]);
 

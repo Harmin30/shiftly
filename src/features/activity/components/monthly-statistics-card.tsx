@@ -5,10 +5,13 @@ import { ChevronLeft, ChevronRight, Award, Zap, Timer, Clock, RotateCcw } from "
 import type { MonthlyStats } from "../utils/activity-utils";
 import { Button } from "@/components/ui/button";
 
+import { ArrowRight } from "lucide-react";
+
 export interface MonthlyStatisticsCardProps {
   stats: MonthlyStats;
   targetMonthDate: Date;
   onMonthDateChange: (newDate: Date) => void;
+  onOpenFullReport?: () => void;
 }
 
 const MONTH_NAMES = [
@@ -20,6 +23,7 @@ export function MonthlyStatisticsCard({
   stats,
   targetMonthDate,
   onMonthDateChange,
+  onOpenFullReport,
 }: MonthlyStatisticsCardProps) {
   const [isPopoverOpen, setIsPopoverOpen] = useState<boolean>(false);
 
@@ -184,57 +188,71 @@ export function MonthlyStatisticsCard({
       {/* Grid of Metrics: Worked Hours, Avg Shift, Longest Shift, Overtime */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {/* 1. Worked Hours */}
-        <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-0.5 hover:border-border/70 transition-all">
+        <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-1 hover:border-border/70 transition-all">
           <span className="text-xl font-black font-mono tracking-tight text-foreground block">
             {stats.totalWorkedTime}
           </span>
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
             <Clock className="h-3 w-3 text-primary" /> Worked Hours
           </span>
+          <span className="text-[10px] text-muted-foreground/80 font-medium block">
+            Total logged in {stats.monthLabel}
+          </span>
         </div>
 
         {/* 2. Average Shift */}
-        <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-0.5 hover:border-border/70 transition-all">
+        <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-1 hover:border-border/70 transition-all">
           <span className="text-xl font-black font-mono tracking-tight text-foreground block">
             {stats.avgShiftTime}
           </span>
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
             <Timer className="h-3 w-3 text-primary" /> Average Shift
           </span>
-          {stats.totalShifts === 1 && (
-            <span className="text-[9px] font-semibold text-muted-foreground/80 block pt-0.5">
-              Based on 1 completed shift
-            </span>
-          )}
+          <span className="text-[10px] text-muted-foreground/80 font-medium block">
+            Pace across {stats.totalShifts} {stats.totalShifts === 1 ? "shift" : "shifts"}
+          </span>
         </div>
 
         {/* 3. Longest Shift */}
-        <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-0.5 hover:border-border/70 transition-all">
-          <div className="flex items-baseline gap-1">
-            <span className="text-xl font-black font-mono tracking-tight text-emerald-600 dark:text-emerald-400 block">
-              {stats.longestShiftTime}
-            </span>
-            {stats.longestShiftDate && (
-              <span className="text-[10px] font-bold text-muted-foreground">
-                • {stats.longestShiftDate}
-              </span>
-            )}
-          </div>
+        <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-1 hover:border-border/70 transition-all">
+          <span className="text-xl font-black font-mono tracking-tight text-emerald-600 dark:text-emerald-400 block">
+            {stats.longestShiftTime}
+          </span>
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
             <Award className="h-3 w-3 text-emerald-500" /> Longest Shift
+          </span>
+          <span className="text-[10px] text-muted-foreground font-medium block">
+            {stats.longestShiftDate ? `Completed on ${stats.longestShiftDate}` : "Longest single shift"}
           </span>
         </div>
 
         {/* 4. Overtime */}
-        <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-0.5 hover:border-border/70 transition-all">
+        <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/40 space-y-1 hover:border-border/70 transition-all">
           <span className="text-xl font-black font-mono tracking-tight text-amber-600 dark:text-amber-400 block">
             {stats.overtimeHours}h
           </span>
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
             <Zap className="h-3 w-3 text-amber-500" /> Overtime
           </span>
+          <span className="text-[10px] text-muted-foreground/80 font-medium block">
+            Time beyond 8h/shift
+          </span>
         </div>
       </div>
+
+      {/* Footer Action Link */}
+      {onOpenFullReport && (
+        <div className="pt-2 border-t border-border/40 flex justify-end">
+          <button
+            type="button"
+            onClick={onOpenFullReport}
+            className="text-xs font-bold text-primary hover:underline flex items-center gap-1.5 cursor-pointer group"
+          >
+            <span>View Full Monthly Report</span>
+            <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-1 transition-transform" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

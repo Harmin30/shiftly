@@ -29,11 +29,13 @@ import { StatusBadge } from "@/features/home/components/status-badge";
 import { DeveloperTools } from "@/components/dev/developer-tools";
 import { formatHumanDurationFromSeconds } from "@/features/home/utils/time-utils";
 import { ShiftTimingEngine } from "@/features/shifts/utils/shift-timing-engine";
+import { DashboardSkeleton } from "@/features/home/components/dashboard-skeleton";
 
 
 export default function HomePage() {
   const {
     data,
+    isHydrated,
     startShift,
     endShift,
     transferDepartment,
@@ -183,6 +185,15 @@ export default function HomePage() {
 
   const primaryShift = activeShift || todayShifts.find((s) => s.status === "upcoming") || todayShifts[0];
   const hasRemainingScheduledShiftToday = todayShifts.some((s) => s.status === "upcoming");
+
+  // Cold Initial Load: Render DashboardSkeleton while store is hydrating to prevent EmptyState flicker
+  if (!isHydrated) {
+    return (
+      <AppShell>
+        <DashboardSkeleton />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell>

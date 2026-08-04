@@ -6,9 +6,12 @@ import type { PersonalShift } from "@/lib/store/types";
 import { StatusBadge } from "./status-badge";
 import { Button } from "@/components/ui/button";
 
+import { Skeleton } from "@/components/feedback/skeleton";
+
 export interface UpcomingShiftsSectionProps {
   shifts: PersonalShift[];
   hasTodayShift: boolean;
+  isLoading?: boolean;
 }
 
 function formatRelativeDate(targetDateStr: string): string {
@@ -32,8 +35,23 @@ function formatRelativeDate(targetDateStr: string): string {
   }).format(target);
 }
 
-export function UpcomingShiftsSection({ shifts, hasTodayShift }: UpcomingShiftsSectionProps) {
+export function UpcomingShiftsSection({ shifts, hasTodayShift, isLoading = false }: UpcomingShiftsSectionProps) {
   const todayIso = new Date().toISOString().split("T")[0];
+
+  if (isLoading) {
+    return (
+      <div className="space-y-3 pt-2">
+        <div className="flex items-center justify-between px-1">
+          <Skeleton className="h-5 w-32 rounded-md" />
+          <Skeleton className="h-4 w-24 rounded-md" />
+        </div>
+        <div className="space-y-2.5">
+          <Skeleton className="h-20 w-full rounded-2xl" />
+          <Skeleton className="h-20 w-full rounded-2xl" />
+        </div>
+      </div>
+    );
+  }
 
   // Filter only future upcoming shifts chronologically
   const upcomingShifts = shifts

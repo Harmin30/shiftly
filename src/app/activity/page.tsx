@@ -9,17 +9,21 @@ import { ScheduleShiftDialog } from "@/features/shifts/components";
 import { useToast } from "@/components/ui/toast";
 import {
   ActivityHeader,
-  SummaryCards,
+  OverviewInsightCards,
+  PersonalInsightsCard,
   WeeklyHoursChart,
   MonthlyStatisticsCard,
   DepartmentHoursCard,
   ActivityFilters,
   ShiftHistoryList,
   EmptyActivityState,
+  ActivityDrilldownSheets,
 } from "@/features/activity/components";
 import {
   buildAnalytics,
   buildMonthPeriod,
+  buildWeekPeriod,
+  buildCustomPeriod,
   filterShifts,
   type TimeRange,
   type MonthlyStats,
@@ -31,6 +35,24 @@ export default function ActivityPage() {
 
   const [timeRange, setTimeRange] = useState<TimeRange>("month");
   const [targetMonthDate, setTargetMonthDate] = useState<Date>(new Date());
+  
+  // Custom date range state (defaults to last 30 days)
+  const [customStartDate, setCustomStartDate] = useState<string>(() => {
+    if (typeof window === "undefined") return "2026-07-01";
+    return new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+  });
+  const [customEndDate, setCustomEndDate] = useState<string>(() => {
+    if (typeof window === "undefined") return "2026-08-01";
+    return new Date().toISOString().split("T")[0];
+  });
+
+  // Drill-Down Sheet Modal States
+  const [isShiftHistoryOpen, setIsShiftHistoryOpen] = useState<boolean>(false);
+  const [isWorkHoursOpen, setIsWorkHoursOpen] = useState<boolean>(false);
+  const [isDepartmentsOpen, setIsDepartmentsOpen] = useState<boolean>(false);
+  const [isPerformanceOpen, setIsPerformanceOpen] = useState<boolean>(false);
+  const [isMonthlyReportOpen, setIsMonthlyReportOpen] = useState<boolean>(false);
+
   const [selectedDayIso, setSelectedDayIso] = useState<string | undefined>(undefined);
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
@@ -40,15 +62,23 @@ export default function ActivityPage() {
   const [isScheduleDialogOpen, setIsScheduleDialogOpen] = useState<boolean>(false);
   const [editingShift, setEditingShift] = useState<PersonalShift | undefined>(undefined);
 
-  const monthPeriod = useMemo(() => buildMonthPeriod(targetMonthDate), [targetMonthDate]);
+  const selectedPeriod = useMemo(() => {
+    if (timeRange === "week") {
+      return buildWeekPeriod(targetMonthDate);
+    }
+    if (timeRange === "custom") {
+      return buildCustomPeriod(customStartDate, customEndDate);
+    }
+    return buildMonthPeriod(targetMonthDate);
+  }, [timeRange, targetMonthDate, customStartDate, customEndDate]);
 
   const analytics = useMemo(() => {
     return buildAnalytics({
       shifts: data.shifts,
-      period: monthPeriod,
+      period: selectedPeriod,
       selectedDayIso,
     });
-  }, [data.shifts, monthPeriod, selectedDayIso]);
+  }, [data.shifts, selectedPeriod, selectedDayIso]);
 
   const monthlyStats = useMemo<MonthlyStats>(() => ({
     monthLabel: analytics.periodLabel,
@@ -63,8 +93,8 @@ export default function ActivityPage() {
   }), [analytics]);
 
   const filteredHistory = useMemo(() => {
-    return filterShifts(data.shifts, targetMonthDate, searchTerm, typeFilter, selectedDayIso);
-  }, [data.shifts, targetMonthDate, searchTerm, typeFilter, selectedDayIso]);
+    return filterShifts(data.shifts, selectedPeriod, searchTerm, typeFilter, selectedDayIso);
+  }, [data.shifts, selectedPeriod, searchTerm, typeFilter, selectedDayIso]);
 
   const handleSelectShift = (shift: PersonalShift) => {
     setSelectedShift(shift);
@@ -89,46 +119,91 @@ export default function ActivityPage() {
     setIsScheduleDialogOpen(false);
   };
 
+  const handleCustomDateChange = (startIso: string, endIso: string) => {
+    setCustomStartDate(startIso);
+    setCustomEndDate(endIso);
+  };
+
+  // Week Stepper Handlers for WeeklyHoursChart
+  const handlePrevWeek = () => {
+    const d = new Date(targetMonthDate);
+    d.setDate(d.getDate() - 7);
+    setTargetMonthDate(d);
+  };
+
+  const handleNextWeek = () => {
+    const d = new Date(targetMonthDate);
+    d.setDate(d.getDate() + 7);
+    setTargetMonthDate(d);
+  };
+
+  const handleCurrentWeek = () => {
+    setTargetMonthDate(new Date());
+  };
+
+  const now = new Date();
+  const isCurrentWeek =
+    targetMonthDate.getFullYear() === now.getFullYear() &&
+    targetMonthDate.getMonth() === now.getMonth() &&
+    Math.abs(targetMonthDate.getDate() - now.getDate()) < 7;
+
   return (
     <AppShell>
       <div className="max-w-md md:max-w-4xl lg:max-w-7xl mx-auto space-y-6 pb-24 pt-2 transition-all">
-        {/* Header with Time Range Switcher and Month Context */}
+        {/* Section 1 — Hero Overview: Header with Week/Month/Custom Date Range Switcher */}
         <ActivityHeader
           timeRange={timeRange}
           onTimeRangeChange={setTimeRange}
           targetMonthDate={targetMonthDate}
+          completedShifts={analytics.completedShifts}
+          totalWorkedTime={analytics.totalWorkedTimeFormatted}
+          customStartDate={customStartDate}
+          customEndDate={customEndDate}
+          onCustomDateChange={handleCustomDateChange}
+          periodLabel={analytics.periodLabel}
         />
 
         {analytics.completedShifts === 0 ? (
-          /* Empty State when no completed shifts exist */
+          /* Section 9 — Empty State when no completed shifts exist in target period */
           <EmptyActivityState />
         ) : (
           <>
-            {/* Top Cards: Worked This Month, Completed Shifts, Working Days */}
-            <SummaryCards
-              workedThisMonth={analytics.totalWorkedTimeFormatted}
-              completedShifts={analytics.completedShifts}
-              workingDays={analytics.workingDays}
+            {/* Section 2 — 4 Interactive Entry Point Insight Cards */}
+            <OverviewInsightCards
+              analytics={analytics}
+              onOpenShiftHistory={() => setIsShiftHistoryOpen(true)}
+              onOpenWorkHours={() => setIsWorkHoursOpen(true)}
+              onOpenDepartments={() => setIsDepartmentsOpen(true)}
+              onOpenPerformance={() => setIsPerformanceOpen(true)}
             />
 
-            {/* Weekly Hours Chart (Respects Selected Week & Zero Days 0h) */}
+            {/* Section 8 — Personal Insights: Deterministic Work History Insights */}
+            <PersonalInsightsCard analytics={analytics} />
+
+            {/* Section 3 — Weekly Hours Chart with Stepper Navigation */}
             <WeeklyHoursChart
               days={analytics.weeklyChartDays}
               selectedDayIso={selectedDayIso}
               onSelectDay={setSelectedDayIso}
+              onPrevWeek={handlePrevWeek}
+              onNextWeek={handleNextWeek}
+              onCurrentWeek={handleCurrentWeek}
+              weekDateRangeLabel={analytics.periodLabel}
+              isCurrentWeek={isCurrentWeek}
             />
 
-            {/* Selected Month Summary Card with Inline Popover Month Picker */}
+            {/* Section 4 — Selected Month / Period Summary Card with Popover Month Picker */}
             <MonthlyStatisticsCard
               stats={monthlyStats}
               targetMonthDate={targetMonthDate}
               onMonthDateChange={setTargetMonthDate}
+              onOpenFullReport={() => setIsMonthlyReportOpen(true)}
             />
 
-            {/* Department Hours Breakdown */}
+            {/* Section 5 — Department Insights: Breakdown Progress Indicators */}
             <DepartmentHoursCard departmentStats={analytics.departmentBreakdown} />
 
-            {/* Sticky Search & Segmented Filter Bar */}
+            {/* Search & Filter Bar */}
             <ActivityFilters
               searchTerm={searchTerm}
               onSearchChange={setSearchTerm}
@@ -136,7 +211,7 @@ export default function ActivityPage() {
               onTypeFilterChange={setTypeFilter}
             />
 
-            {/* Shift History Timeline List */}
+            {/* Section 6 & 7 — Shift History List with Internal Scrollbar & Pagination */}
             <ShiftHistoryList
               shifts={filteredHistory}
               onSelectShift={handleSelectShift}
@@ -144,7 +219,25 @@ export default function ActivityPage() {
           </>
         )}
 
-        {/* Single Source of Truth: Reused Shift Detail Sheet */}
+        {/* Section 7 — Dedicated Interactive Drill-Down Sheets */}
+        <ActivityDrilldownSheets
+          analytics={analytics}
+          monthlyStats={monthlyStats}
+          shifts={filteredHistory}
+          onSelectShift={handleSelectShift}
+          isShiftHistoryOpen={isShiftHistoryOpen}
+          onCloseShiftHistory={() => setIsShiftHistoryOpen(false)}
+          isWorkHoursOpen={isWorkHoursOpen}
+          onCloseWorkHours={() => setIsWorkHoursOpen(false)}
+          isDepartmentsOpen={isDepartmentsOpen}
+          onCloseDepartments={() => setIsDepartmentsOpen(false)}
+          isPerformanceOpen={isPerformanceOpen}
+          onClosePerformance={() => setIsPerformanceOpen(false)}
+          isMonthlyReportOpen={isMonthlyReportOpen}
+          onCloseMonthlyReport={() => setIsMonthlyReportOpen(false)}
+        />
+
+        {/* Reused Shift Detail Sheet */}
         <ShiftDetailSheet
           isOpen={isDetailSheetOpen}
           onClose={() => setIsDetailSheetOpen(false)}

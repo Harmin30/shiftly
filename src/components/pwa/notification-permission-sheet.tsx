@@ -27,7 +27,6 @@ export function NotificationPermissionSheet({ onPermissionChanged }: Notificatio
   useEffect(() => {
     // NEVER show notification permission on login page, if unauthenticated, or before workspace sync is complete
     if (isLoginPage || !isAuthenticated || !isInitialSyncComplete) {
-      setIsOpen(false);
       return;
     }
 

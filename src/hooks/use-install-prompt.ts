@@ -9,28 +9,28 @@ interface BeforeInstallPromptEvent extends Event {
 
 export function useInstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isStandalone, setIsStandalone] = useState<boolean>(false);
-  const [isDismissed, setIsDismissed] = useState<boolean>(false);
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true
+    );
+  });
+  const [isDismissed, setIsDismissed] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("shiftly_pwa_dismissed") === "true";
+  });
   const [isDelayedReady, setIsDelayedReady] = useState<boolean>(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-
-    // Read browser storage & display mode post-hydration inside useEffect
-    const standalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    setIsStandalone(standalone);
-
-    const dismissed = localStorage.getItem("shiftly_pwa_dismissed") === "true";
-    setIsDismissed(dismissed);
 
     const visits = parseInt(localStorage.getItem("shiftly_visit_count") || "0", 10) + 1;
     localStorage.setItem("shiftly_visit_count", visits.toString());
 
     let timer: NodeJS.Timeout;
     if (visits >= 2) {
-      setIsDelayedReady(true);
+      timer = setTimeout(() => setIsDelayedReady(true), 0);
     } else {
       timer = setTimeout(() => setIsDelayedReady(true), 30000);
     }
