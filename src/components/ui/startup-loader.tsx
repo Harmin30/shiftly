@@ -182,14 +182,12 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <div className={showOverlay ? "hidden" : "block"}>
-        {children}
-      </div>
+      {children}
 
       {showOverlay && (
         <div
           className={cn(
-            "fixed inset-0 z-[100] flex flex-col items-center justify-center bg-slate-950 text-white p-6 transition-all duration-300 ease-out select-none",
+            "fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-slate-950 text-white p-6 transition-all duration-300 ease-out select-none",
             isFadingOut ? "opacity-0 scale-105 pointer-events-none" : "opacity-100 scale-100"
           )}
           style={{
