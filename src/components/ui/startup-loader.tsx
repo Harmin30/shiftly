@@ -3,31 +3,36 @@
 import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { Clock, Sparkles } from "lucide-react";
 import { useWorkJournalStore } from "@/lib/store";
-import { Stethoscope } from "lucide-react";
+import { cn } from "@/lib/utils";
 
-const LAST_ACTIVE_KEY = "shiftly_last_active_timestamp";
-const COLD_START_THRESHOLD_MS = 15 * 60 * 1000; // 15 minutes idle = genuine cold launch
+const INACTIVITY_THRESHOLD_MS = 3 * 60 * 1000; // 3 minutes
+const LAST_ACTIVE_KEY = "shiftly_last_active_time";
+const MIN_LAUNCH_DURATION_MS = 1800; // 1.8s premium branding duration for first-time / logged-out launch
 
+/**
+ * Robust browser check to detect simple reloads (Cmd+R, F5, Dev Fast Refresh)
+ * or recent activity vs genuine cold startup.
+ */
 function checkIsReloadOrRecentActivity(): boolean {
-  if (typeof window === "undefined") return true;
+  if (typeof window === "undefined") return false;
 
-  // 1. Browser Performance Navigation API: detect hard F5 / CMD+R reload
-  try {
-    const navEntries = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
-    if (navEntries.length > 0 && navEntries[0].type === "reload") {
-      return true;
+  if (window.performance && window.performance.getEntriesByType) {
+    const navEntries = window.performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    if (navEntries && navEntries.length > 0) {
+      const navType = navEntries[0].type;
+      if (navType === "reload" || navType === "back_forward") {
+        return true;
+      }
     }
-  } catch {
-    // fallback
   }
 
-  // 2. LocalStorage timestamp check: active within last 15 minutes
   try {
-    const lastActive = localStorage.getItem(LAST_ACTIVE_KEY);
-    if (lastActive) {
-      const lastActiveMs = parseInt(lastActive, 10);
-      if (!isNaN(lastActiveMs) && Date.now() - lastActiveMs < COLD_START_THRESHOLD_MS) {
+    const lastActiveStr = localStorage.getItem(LAST_ACTIVE_KEY);
+    if (lastActiveStr) {
+      const lastActive = parseInt(lastActiveStr, 10);
+      if (!isNaN(lastActive) && Date.now() - lastActive < INACTIVITY_THRESHOLD_MS) {
         return true;
       }
     }
@@ -47,24 +52,28 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
   const isLoginPage = pathname === "/login";
 
   // Bypassed by default for simple reloads / recent activity; activated for cold launch
-  const [isColdStart] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    return !checkIsReloadOrRecentActivity();
-  });
-  const [isDismissed, setIsDismissed] = useState<boolean>(() => {
-    if (typeof window === "undefined") return true;
-    return checkIsReloadOrRecentActivity();
-  });
+  const [isColdStart, setIsColdStart] = useState<boolean>(false);
+  const [isDismissed, setIsDismissed] = useState<boolean>(true);
   const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
 
   const [progress, setProgress] = useState(0);
-  const [targetProgress, setTargetProgress] = useState(() => (isColdStart ? 20 : 0));
-  const [statusMessage, setStatusMessage] = useState("Initializing application...");
+  const [targetProgress, setTargetProgress] = useState(0);
+  const [statusMessage, setStatusMessage] = useState("Welcome to Shiftly...");
+
+  const isTransitioningRef = useRef(false);
   const mountTimeRef = useRef<number>(0);
 
-  // 1. Cold-start activity tracking
+  // 1. Cold-start detection & activity tracking post-hydration
   useEffect(() => {
     mountTimeRef.current = Date.now();
+    const isReloadOrRecent = checkIsReloadOrRecentActivity();
+
+    if (!isReloadOrRecent) {
+      // Genuine cold launch: activate startup loader UI
+      setIsColdStart(true);
+      setIsDismissed(false);
+      setTargetProgress(20);
+    }
 
     const updateActivity = () => {
       try {
@@ -93,129 +102,139 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isColdStart || isDismissed) return;
 
-    let timer: NodeJS.Timeout;
-
     // Journey A — Unauthenticated Visitor / Login Page:
     // Display branded Launch Loader without workspace/sync messages
     if (isUnauthenticated || isLoginPage) {
-      timer = setTimeout(() => {
-        setStatusMessage("Welcome to Shiftly...");
-        setTargetProgress(100);
-      }, 0);
-      return () => clearTimeout(timer);
+      setStatusMessage("Welcome to Shiftly...");
+      setTargetProgress(100);
+      return;
     }
 
     // Journey B — Authenticated User:
     // Display workspace restoration & sync milestones
-    queueMicrotask(() => {
-      if (isHydrated && !isInitialSyncComplete) {
-        setStatusMessage("Restoring local shift workspace...");
-        setTargetProgress(50);
-      } else if (isHydrated && isInitialSyncComplete) {
-        const activeShift = data.shifts.find((s) => s.status === "active");
-        const primaryDept =
-          data.preferences.departments?.find((d) => d.isPrimary)?.name ||
-          data.preferences.departments?.[0]?.name;
+    if (isHydrated && targetProgress < 20) {
+      setTargetProgress(20);
+      setStatusMessage("Preparing workspace...");
+    } else if (isHydrated && !isInitialSyncComplete && targetProgress >= 20 && targetProgress < 60) {
+      setTargetProgress(60);
+      setStatusMessage("Syncing your shifts...");
+    } else if (isHydrated && isInitialSyncComplete && targetProgress >= 60 && targetProgress < 90) {
+      setTargetProgress(90);
+      setStatusMessage("Updating today's schedule...");
+    } else if (isHydrated && isInitialSyncComplete && Boolean(data) && targetProgress >= 90 && targetProgress < 100) {
+      setTargetProgress(100);
+      setStatusMessage("Workspace ready");
+    }
+  }, [isColdStart, isDismissed, isUnauthenticated, isLoginPage, isHydrated, isInitialSyncComplete, data, targetProgress]);
 
-        if (activeShift) {
-          setStatusMessage(`Active Shift: ${activeShift.department}`);
-        } else if (primaryDept) {
-          setStatusMessage(`Ready: ${primaryDept}`);
-        } else {
-          setStatusMessage("Workspace ready");
-        }
-        setTargetProgress(100);
-      }
-    });
-  }, [
-    isColdStart,
-    isDismissed,
-    isUnauthenticated,
-    isLoginPage,
-    isHydrated,
-    isInitialSyncComplete,
-    data,
-    targetProgress,
-  ]);
-
-  // 3. Smooth progress bar animation engine & auto-dismissal
+  // 3. Smooth Progress Bar Animation
   useEffect(() => {
     if (!isColdStart || isDismissed) return;
 
     const interval = setInterval(() => {
-      setProgress((prev) => {
-        if (prev < targetProgress) {
-          const step = Math.max(1, Math.ceil((targetProgress - prev) / 4));
-          const next = prev + step;
-
-          if (next >= 100) {
-            // Guarantee minimum visible splash duration (800ms) for cold start feel
-            const elapsed = Date.now() - mountTimeRef.current;
-            const remaining = Math.max(0, 800 - elapsed);
-
-            setTimeout(() => {
-              setIsFadingOut(true);
-              setTimeout(() => {
-                setIsDismissed(true);
-              }, 300);
-            }, remaining);
-
-            return 100;
-          }
-          return next;
-        }
-        return prev;
+      setProgress((curr) => {
+        if (curr >= targetProgress) return curr;
+        const diff = targetProgress - curr;
+        const step = Math.max(1, Math.ceil(diff / 3));
+        return Math.min(100, curr + step);
       });
-    }, 30);
+    }, 16);
 
     return () => clearInterval(interval);
   }, [isColdStart, isDismissed, targetProgress]);
 
-  // Render children immediately if not a cold launch or already dismissed
-  if (isDismissed || !isColdStart) {
-    return <>{children}</>;
-  }
+  // 4. Dismissal Sequence
+  useEffect(() => {
+    if (!isColdStart || isDismissed || isTransitioningRef.current) return;
+
+    // For unauthenticated visitor reaching login page: maintain 1.8s branding duration & 300ms smooth fade
+    if (isUnauthenticated || isLoginPage) {
+      if (progress >= 100 && targetProgress >= 100) {
+        isTransitioningRef.current = true;
+
+        const elapsed = Date.now() - (mountTimeRef.current || Date.now());
+        const remaining = Math.max(0, MIN_LAUNCH_DURATION_MS - elapsed);
+
+        const holdTimer = setTimeout(() => {
+          setIsFadingOut(true);
+          setTimeout(() => setIsDismissed(true), 300);
+        }, remaining);
+
+        return () => clearTimeout(holdTimer);
+      }
+      return;
+    }
+
+    // For authenticated user: dismiss workspace loader immediately when sync completes
+    if (isHydrated && isInitialSyncComplete && progress >= 100 && targetProgress >= 100) {
+      isTransitioningRef.current = true;
+
+      const holdTimer = setTimeout(() => {
+        setIsFadingOut(true);
+        setTimeout(() => setIsDismissed(true), 250);
+      }, 150);
+
+      return () => clearTimeout(holdTimer);
+    }
+  }, [isColdStart, isHydrated, isInitialSyncComplete, progress, targetProgress, isDismissed, isUnauthenticated, isLoginPage]);
+
+  const showOverlay = isColdStart && !isDismissed;
 
   return (
     <>
-      <div
-        className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-background transition-opacity duration-300 ${
-          isFadingOut ? "opacity-0 pointer-events-none" : "opacity-100"
-        }`}
-      >
-        <div className="w-full max-w-sm px-6 text-center space-y-6 animate-in fade-in-0 zoom-in-95 duration-200">
-          {/* Logo & Icon Badge */}
-          <div className="flex items-center justify-center gap-3">
-            <div className="h-12 w-12 rounded-2xl bg-primary flex items-center justify-center text-primary-foreground shadow-md">
-              <Stethoscope className="h-6 w-6" />
-            </div>
-            <div className="text-left">
-              <span className="text-2xl font-black tracking-tight text-foreground block leading-none">
-                Shiftly
-              </span>
-              <span className="text-[10px] font-bold tracking-widest uppercase text-muted-foreground block pt-1">
-                Workforce OS
-              </span>
-            </div>
-          </div>
+      <div className={showOverlay ? "hidden" : "block"}>
+        {children}
+      </div>
 
-          {/* Progress Bar Container */}
-          <div className="space-y-2 pt-4">
-            <div className="h-2 w-full rounded-full bg-muted/60 overflow-hidden p-0.5">
-              <div
-                className="h-full rounded-full bg-primary transition-all duration-150 ease-out"
-                style={{ width: `${progress}%` }}
-              />
+      {showOverlay && (
+        <div
+          className={cn(
+            "fixed inset-0 z-[100] flex flex-col items-center justify-center bg-slate-950 text-white p-6 transition-all duration-300 ease-out select-none",
+            isFadingOut ? "opacity-0 scale-105 pointer-events-none" : "opacity-100 scale-100"
+          )}
+          style={{
+            paddingTop: "calc(1.5rem + var(--sat))",
+            paddingBottom: "calc(1.5rem + var(--sab))",
+          }}
+        >
+          {/* Ambient glow */}
+          <div className="absolute h-72 w-72 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none animate-pulse" />
+
+          <div className="relative z-10 flex flex-col items-center space-y-6 text-center">
+            {/* Brand logo */}
+            <div className="relative flex items-center justify-center h-20 w-20 rounded-3xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-indigo-600 p-0.5 shadow-xl shadow-cyan-500/20">
+              <div className="h-full w-full rounded-[22px] bg-slate-950 flex items-center justify-center">
+                <Clock className="h-10 w-10 text-cyan-400 animate-spin-slow" />
+              </div>
             </div>
-            <div className="flex items-center justify-between text-xs font-mono font-bold text-muted-foreground pt-1">
-              <span className="truncate pr-2">{statusMessage}</span>
-              <span className="text-foreground shrink-0">{progress}%</span>
+
+            {/* Wordmark */}
+            <div className="space-y-1">
+              <h1 className="text-3xl font-black tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent font-mono">
+                Shiftly
+              </h1>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-cyan-400/90">
+                Workforce OS
+              </p>
+            </div>
+
+            {/* Stage status & progress */}
+            <div className="pt-4 flex flex-col items-center space-y-2">
+              <div className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-900/90 border border-slate-800 text-xs font-mono text-slate-300 shadow-inner">
+                <Sparkles className="h-3.5 w-3.5 text-cyan-400 animate-pulse shrink-0" />
+                <span>{statusMessage}</span>
+              </div>
+
+              <div className="w-40 h-1 bg-slate-800/80 rounded-full overflow-hidden mt-2">
+                <div
+                  className="h-full bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-500 rounded-full transition-all duration-150 ease-out"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
             </div>
           </div>
         </div>
-      </div>
-      {/* Hide children behind splash until loader is fading out */}
-      <div className={isDismissed ? "" : "invisible"}>{children}</div>
+      )}
     </>
   );
 }
