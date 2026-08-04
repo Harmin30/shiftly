@@ -165,5 +165,178 @@
   }
 }
 
+/* Premium Shift Completion Experience Keyframe Animations */
+
+@keyframes draw-checkmark {
+  0% {
+    stroke-dashoffset: 48;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes draw-circle {
+  0% {
+    stroke-dashoffset: 283;
+    transform: scale(0.85);
+  }
+  60% {
+    stroke-dashoffset: 0;
+    transform: scale(1.04);
+  }
+  100% {
+    stroke-dashoffset: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes radial-light-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  50% {
+    opacity: 0.14;
+    transform: scale(1.2);
+  }
+  100% {
+    opacity: 0.10;
+    transform: scale(1);
+  }
+}
+
+@keyframes sparkle-float-1 {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-14px, -16px) scale(1.25);
+  }
+  100% {
+    opacity: 0.85;
+    transform: translate(-18px, -20px) scale(1);
+  }
+}
+
+@keyframes sparkle-float-2 {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(16px, -14px) scale(1.25);
+  }
+  100% {
+    opacity: 0.85;
+    transform: translate(20px, -18px) scale(1);
+  }
+}
+
+@keyframes sparkle-float-3 {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-16px, 14px) scale(1.25);
+  }
+  100% {
+    opacity: 0.85;
+    transform: translate(-20px, 18px) scale(1);
+  }
+}
+
+@keyframes sparkle-float-4 {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(14px, 16px) scale(1.25);
+  }
+  100% {
+    opacity: 0.85;
+    transform: translate(18px, 20px) scale(1);
+  }
+}
+
+@keyframes particle-radial-burst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: var(--particle-dest) scale(0.2);
+  }
+}
+
+.animate-draw-checkmark {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: draw-checkmark 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards 220ms;
+}
+
+.animate-draw-circle {
+  stroke-dasharray: 283;
+  stroke-dashoffset: 283;
+  transform-origin: center;
+  animation: draw-circle 750ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-radial-light {
+  animation: radial-light-pulse 800ms ease-out forwards;
+}
+
+.animate-sparkle-1 {
+  animation: sparkle-float-1 750ms cubic-bezier(0.22, 1, 0.36, 1) forwards 300ms;
+}
+
+.animate-sparkle-2 {
+  animation: sparkle-float-2 750ms cubic-bezier(0.22, 1, 0.36, 1) forwards 350ms;
+}
+
+.animate-sparkle-3 {
+  animation: sparkle-float-3 750ms cubic-bezier(0.22, 1, 0.36, 1) forwards 400ms;
+}
+
+.animate-sparkle-4 {
+  animation: sparkle-float-4 750ms cubic-bezier(0.22, 1, 0.36, 1) forwards 450ms;
+}
+
+.animate-particle {
+  animation: particle-radial-burst 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-draw-checkmark,
+  .animate-draw-circle,
+  .animate-radial-light,
+  .animate-sparkle-1,
+  .animate-sparkle-2,
+  .animate-sparkle-3,
+  .animate-sparkle-4,
+  .animate-particle {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .animate-sparkle-1,
+  .animate-sparkle-2,
+  .animate-sparkle-3,
+  .animate-sparkle-4,
+  .animate-particle {
+    display: none !important;
+  }
+}
+
+
 
 

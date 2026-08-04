@@ -10,6 +10,10 @@ const protectedPrefixes = [
 ];
 
 export default auth((req) => {
+  if (process.env.NODE_ENV === "development") {
+    return NextResponse.next();
+  }
+
   const isLoggedIn = !!req.auth;
   const { pathname } = req.nextUrl;
 

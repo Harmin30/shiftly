@@ -144,15 +144,20 @@ export default function HomePage() {
     }
   };
 
+  const [isRevealingDashboard, setIsRevealingDashboard] = useState<boolean>(false);
+
   const handleSaveMoodAndNotes = (mood: ShiftMood, notes?: string) => {
     const targetId = endingShiftId || activeShift?.id || todayShifts[0]?.id || previousActiveShift?.id || data.activeShiftId;
     if (targetId) {
       endShift(targetId, mood, notes);
       toast("Shift completed");
       setEndingShiftId(undefined);
+      setIsRevealingDashboard(true);
+      setTimeout(() => {
+        setIsRevealingDashboard(false);
+      }, 300);
     }
   };
-
 
   const handleScheduleShiftSubmit = (formData: ShiftFormData) => {
     const dateObj = new Date(formData.date);
@@ -181,7 +186,12 @@ export default function HomePage() {
 
   return (
     <AppShell>
-      <div className="max-w-md md:max-w-3xl lg:max-w-6xl mx-auto space-y-6 pb-20 pt-2 transition-opacity duration-300">
+      <div
+        suppressHydrationWarning
+        className={`max-w-md md:max-w-3xl lg:max-w-6xl mx-auto space-y-6 pb-20 pt-2 transition-all duration-300 ease-out ${
+          isRevealingDashboard ? "opacity-0 scale-95" : "opacity-100 scale-100"
+        }`}
+      >
         {/* Header Section */}
         <HomeHeader
           status={(activeShift?.status || "none") as "active" | "completed" | "upcoming" | "on_break" | "none"}
@@ -349,52 +359,53 @@ export default function HomePage() {
 
         {/* Developer Tools Panel */}
         <DeveloperTools />
-
-        {/* Mid-Shift Transfer Reminder Bottom Sheet */}
-        {activeShift && (
-          <DepartmentTransferDialog
-            isOpen={isTransferDialogOpen}
-            onClose={() => setIsTransferDialogOpen(false)}
-            shift={activeShift}
-            departments={data.preferences?.departments || []}
-            onConfirm={handleConfirmTransferDialog}
-            onTransfer={handleTransferDepartmentDialog}
-          />
-        )}
-
-        {/* Unplanned Start Shift Bottom Sheet */}
-        <StartShiftSheet
-          isOpen={isStartShiftSheetOpen}
-          onClose={() => setIsStartShiftSheetOpen(false)}
-          departments={data.preferences?.departments || []}
-          onStart={handleConfirmStartShift}
-        />
-
-        {/* Mood Reflection Bottom Sheet */}
-        <MoodSheet
-          isOpen={isMoodSheetOpen}
-          onClose={() => {
-            setIsMoodSheetOpen(false);
-            setEndingShiftId(undefined);
-          }}
-          shift={data.shifts.find((s) => s.id === endingShiftId) || activeShift}
-          onSave={handleSaveMoodAndNotes}
-        />
-
-
-        {/* Schedule Shift Dialog Modal */}
-
-        <ScheduleShiftDialog
-          isOpen={isScheduleDialogOpen}
-          onClose={() => setIsScheduleDialogOpen(false)}
-          onSchedule={handleScheduleShiftSubmit}
-          existingShifts={data.shifts}
-          defaultHospital={data.preferences?.preferredHospital}
-          defaultDepartment={data.preferences?.departments?.find((d) => d.isPrimary)?.name}
-          departments={data.preferences?.departments || []}
-          defaultDate={todayIso}
-        />
       </div>
+
+      {/* ── Overlay Dialogs ── rendered outside page layout container ── */}
+
+      {/* Mid-Shift Transfer Reminder */}
+      {activeShift && (
+        <DepartmentTransferDialog
+          isOpen={isTransferDialogOpen}
+          onClose={() => setIsTransferDialogOpen(false)}
+          shift={activeShift}
+          departments={data.preferences?.departments || []}
+          onConfirm={handleConfirmTransferDialog}
+          onTransfer={handleTransferDepartmentDialog}
+        />
+      )}
+
+      {/* Unplanned Start Shift Bottom Sheet */}
+      <StartShiftSheet
+        isOpen={isStartShiftSheetOpen}
+        onClose={() => setIsStartShiftSheetOpen(false)}
+        departments={data.preferences?.departments || []}
+        onStart={handleConfirmStartShift}
+      />
+
+      {/* Mood Reflection Bottom Sheet */}
+      <MoodSheet
+        isOpen={isMoodSheetOpen}
+        onClose={() => {
+          setIsMoodSheetOpen(false);
+          setEndingShiftId(undefined);
+        }}
+        shift={data.shifts.find((s) => s.id === endingShiftId) || activeShift}
+        onSave={handleSaveMoodAndNotes}
+      />
+
+      {/* Schedule Shift Dialog Modal */}
+      <ScheduleShiftDialog
+        isOpen={isScheduleDialogOpen}
+        onClose={() => setIsScheduleDialogOpen(false)}
+        onSchedule={handleScheduleShiftSubmit}
+        existingShifts={data.shifts}
+        defaultHospital={data.preferences?.preferredHospital}
+        defaultDepartment={data.preferences?.departments?.find((d) => d.isPrimary)?.name}
+        departments={data.preferences?.departments || []}
+        defaultDate={todayIso}
+      />
     </AppShell>
   );
 }
+

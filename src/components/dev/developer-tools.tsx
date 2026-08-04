@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useWorkJournalStore } from "@/lib/store";
 import { isReminderDue } from "@/lib/services/shift-reminder-service";
 import { DepartmentTransferDialog } from "@/features/home/components/department-transfer-dialog";
@@ -49,8 +49,13 @@ export function DeveloperTools() {
 
   const [isOpen, setIsOpen] = useState(false);
   const [isTransferDialogOpen, setIsTransferDialogOpen] = useState(false);
+  const [isMounted, setIsMounted] = useState(false);
 
-  if (!isDev) return null;
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
+  if (!isDev || !isMounted) return null;
 
   const activeShift = data.shifts.find((s) => s.status === "active");
 
