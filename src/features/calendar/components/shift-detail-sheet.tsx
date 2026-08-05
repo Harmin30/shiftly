@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import type { PersonalShift, ShiftMood, LeaveEntry } from "@/lib/store/types";
 import {
   Building2,
@@ -15,14 +15,13 @@ import {
   Frown,
   Palmtree,
   Plus,
-  ChevronDown,
-  ChevronUp,
 } from "lucide-react";
 import { StatusBadge } from "@/features/home/components";
 import { formatDoctorTitle } from "@/features/home/components/home-header";
 import { formatHumanDurationFromSeconds } from "@/features/home/utils/time-utils";
 import { ShiftTimingEngine } from "@/features/shifts/utils/shift-timing-engine";
-import { getDepartmentTimeline } from "@/features/activity/utils/activity-utils";
+import { sortShiftsByDisplayPriority } from "@/features/shifts/utils/shift-ordering";
+import { DepartmentTimeline } from "@/features/shifts/components/department-timeline";
 import { Button } from "@/components/ui/button";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Portal } from "@/components/ui/portal";
@@ -97,7 +96,6 @@ export function ShiftDetailSheet({
 }: ShiftDetailSheetProps) {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [confirmDeleteShiftId, setConfirmDeleteShiftId] = useState<string | null>(null);
-  const [expandedShiftIds, setExpandedShiftIds] = useState<Set<string>>(new Set());
 
   // Close context menu on scroll or Escape key
   useEffect(() => {
@@ -127,7 +125,10 @@ export function ShiftDetailSheet({
         year: "numeric",
       }).format(dateObj);
 
-  const allShifts = shifts.length > 0 ? shifts : shift ? [shift] : [];
+  const allShifts = useMemo(() => {
+    const rawShifts = shifts.length > 0 ? shifts : shift ? [shift] : [];
+    return sortShiftsByDisplayPriority(rawShifts);
+  }, [shifts, shift]);
 
   const handleConfirmDelete = (shiftId: string) => {
     if (onDeleteShift) {
@@ -135,18 +136,6 @@ export function ShiftDetailSheet({
       setConfirmDeleteShiftId(null);
       setContextMenu(null);
     }
-  };
-
-  const toggleExpanded = (shiftId: string) => {
-    setExpandedShiftIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(shiftId)) {
-        next.delete(shiftId);
-      } else {
-        next.add(shiftId);
-      }
-      return next;
-    });
   };
 
   return (
@@ -218,11 +207,7 @@ export function ShiftDetailSheet({
             {allShifts.map((currentShift) => {
               const workedDuration = formatHumanDurationFromSeconds(ShiftTimingEngine.getWorkedDurationSeconds(currentShift));
 
-              const timeline = getDepartmentTimeline(currentShift);
               const isDeleting = confirmDeleteShiftId === currentShift.id;
-              const isExpanded = expandedShiftIds.has(currentShift.id);
-              // Only show the expand toggle when there are 2+ department segments
-              const hasTimeline = timeline.length > 1;
 
               const timeRange = `${currentShift.actualStart || currentShift.scheduledStart} → ${
                 currentShift.actualEnd || currentShift.scheduledEnd
@@ -346,53 +331,8 @@ export function ShiftDetailSheet({
                     )}
                   </div>
 
-                  {/* ── Expand / Collapse toggle for department timeline ── */}
-                  {hasTimeline && (
-                    <button
-                      type="button"
-                      onClick={() => toggleExpanded(currentShift.id)}
-                      className="w-full flex items-center justify-center gap-1.5 py-2 border-t border-border/40 text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/30 transition-colors cursor-pointer"
-                    >
-                      {isExpanded ? (
-                        <>
-                          <ChevronUp className="h-3 w-3" />
-                          <span>Hide Timeline</span>
-                        </>
-                      ) : (
-                        <>
-                          <ChevronDown className="h-3 w-3" />
-                          <span>Department Timeline · {timeline.length} depts</span>
-                        </>
-                      )}
-                    </button>
-                  )}
-
-                  {/* ── Expanded: Lightweight timeline (dashed connector) ── */}
-                  {isExpanded && hasTimeline && (
-                    <div className="px-4 pb-4 pt-1 border-t border-border/30 animate-in fade-in-0 slide-in-from-top-1 duration-150">
-                      {timeline.map((seg, idx) => (
-                        <div key={seg.id}>
-                          {/* Dashed vertical connector between segments */}
-                          {idx > 0 && (
-                            <div className="ml-3.5 border-l-2 border-dashed border-border/40 h-3" />
-                          )}
-                          <div className="pt-2 flex items-start justify-between gap-3">
-                            <div className="space-y-0.5 min-w-0">
-                              <p className="text-xs font-extrabold text-foreground leading-tight">
-                                {seg.department}
-                              </p>
-                              <p className="text-[11px] font-mono text-muted-foreground leading-tight">
-                                {seg.startTime} → {seg.endTime}
-                              </p>
-                            </div>
-                            <span className="text-xs font-mono font-black text-primary shrink-0 whitespace-nowrap pt-0.5">
-                              {seg.formattedDuration}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  {/* ── Shared Department Timeline ── */}
+                  <DepartmentTimeline shift={currentShift} />
                 </div>
               );
             })}

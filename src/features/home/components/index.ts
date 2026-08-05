@@ -10,3 +10,4 @@ export * from "./previous-shift-banner";
 export * from "./upcoming-shifts-section";
 export * from "./start-shift-sheet";
 export * from "./department-transfer-dialog";
+export * from "./todays-schedule-card";

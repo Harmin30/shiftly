@@ -31,12 +31,14 @@ import {
 import { PWAStatusCard } from "@/components/pwa/pwa-status-card";
 import { NotificationSettings } from "@/components/pwa/notification-settings";
 import { useNotificationStore } from "@/lib/pwa/notification-store";
+import { useMounted } from "@/hooks/use-mounted";
 
 export default function ProfilePage() {
+  const mounted = useMounted();
   const { data, isHydrated, updatePreferences } = useWorkJournalStore();
   const { permission, isSwReady, subscription } = useNotificationStore();
   const { toast } = useToast();
-  const isClientReady = isHydrated;
+  const isClientReady = mounted && isHydrated;
 
   // Single source of truth derived directly from store preferences
   const storeUserName = data.preferences?.userName || "";

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import type { PersonalShift } from "@/lib/store/types";
 import { ShiftHistoryCard } from "./shift-history-card";
 import { Button } from "@/components/ui/button";
 import { History, ChevronLeft, ChevronRight, ListFilter } from "lucide-react";
+import { sortShiftsByDateAndPriority } from "@/features/shifts/utils/shift-ordering";
 
 export interface ShiftHistoryListProps {
   shifts: PersonalShift[];
@@ -14,6 +15,17 @@ export interface ShiftHistoryListProps {
 export function ShiftHistoryList({ shifts, onSelectShift }: ShiftHistoryListProps) {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(5);
+
+  // Sort newest date first, and within each date: Ongoing -> Upcoming -> Completed
+  // Must be called unconditionally (before any early return) to satisfy rules-of-hooks
+  const sortedShifts = useMemo(() => sortShiftsByDateAndPriority(shifts), [shifts]);
+  const totalItems = sortedShifts.length;
+  const totalPages = Math.ceil(totalItems / pageSize);
+
+  const safePage = Math.min(Math.max(1, currentPage), Math.max(1, totalPages));
+  const startIndex = (safePage - 1) * pageSize;
+  const endIndex = Math.min(startIndex + pageSize, totalItems);
+  const paginatedShifts = sortedShifts.slice(startIndex, endIndex);
 
   if (shifts.length === 0) {
     return (
@@ -26,16 +38,6 @@ export function ShiftHistoryList({ shifts, onSelectShift }: ShiftHistoryListProp
       </div>
     );
   }
-
-  // Sort newest first
-  const sortedShifts = [...shifts].sort((a, b) => b.date.localeCompare(a.date));
-  const totalItems = sortedShifts.length;
-  const totalPages = Math.ceil(totalItems / pageSize);
-
-  const safePage = Math.min(Math.max(1, currentPage), totalPages);
-  const startIndex = (safePage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, totalItems);
-  const paginatedShifts = sortedShifts.slice(startIndex, endIndex);
 
   const handlePageChange = (newPage: number) => {
     setCurrentPage(newPage);

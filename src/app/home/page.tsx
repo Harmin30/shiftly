@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { useWorkJournalStore, parseShiftStartMs } from "@/lib/store";
+import { useMounted } from "@/hooks/use-mounted";
 import { formatDeterministicDateLabel, formatDeterministicDateIso } from "@/lib/utils";
 import type { ShiftMood } from "@/lib/store/types";
 
@@ -18,21 +19,19 @@ import {
   DepartmentTransferDialog,
   StartShiftSheet,
   MoodSheet,
+  TodaysScheduleCard,
 } from "@/features/home/components";
 
 import { ScheduleShiftDialog } from "@/features/shifts/components";
 import type { ShiftFormData } from "@/features/shifts/validators/shift-validator";
-import { Palmtree, Plus, Calendar, CheckCircle2, Building2, Clock } from "lucide-react";
+import { Palmtree } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/features/home/components/status-badge";
 import { DeveloperTools } from "@/components/dev/developer-tools";
-import { formatHumanDurationFromSeconds } from "@/features/home/utils/time-utils";
-import { ShiftTimingEngine } from "@/features/shifts/utils/shift-timing-engine";
 import { DashboardSkeleton } from "@/features/home/components/dashboard-skeleton";
 
 
 export default function HomePage() {
+  const mounted = useMounted();
   const {
     data,
     isHydrated,
@@ -52,10 +51,8 @@ export default function HomePage() {
 
   const todayIso = formatDeterministicDateIso(new Date());
 
-  // Today's shifts sorted chronologically
-  const todayShifts = data.shifts
-    .filter((s) => s.date === todayIso)
-    .sort((a, b) => parseShiftStartMs(a) - parseShiftStartMs(b));
+  // Today's shifts
+  const todayShifts = data.shifts.filter((s) => s.date === todayIso);
 
   // Active shift (any date)
   const activeShift = data.shifts.find((s) => s.status === "active");
@@ -117,7 +114,7 @@ export default function HomePage() {
   const handleTransferDepartmentDialog = (newDept: string) => {
     if (activeShift?.id) {
       transferDepartment(activeShift.id, newDept);
-      toast(`Department updated to ${newDept}`);
+      toast(`✓ Department updated to ${newDept}`);
     }
     setIsTransferDialogOpen(false);
   };
@@ -187,7 +184,7 @@ export default function HomePage() {
   const hasRemainingScheduledShiftToday = todayShifts.some((s) => s.status === "upcoming");
 
   // Cold Initial Load: Render DashboardSkeleton while store is hydrating to prevent EmptyState flicker
-  if (!isHydrated) {
+  if (!mounted || !isHydrated) {
     return (
       <AppShell>
         <DashboardSkeleton />
@@ -267,99 +264,14 @@ export default function HomePage() {
               />
             )}
 
-            {/* Today's Schedule Section (Multi-Shift List) */}
-            {todayShifts.length > 0 && (
-              <div className="rounded-3xl border border-border/60 bg-card p-5 space-y-4 shadow-sm">
-                <div className="flex items-center justify-between border-b border-border/40 pb-3">
-                  <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                    <Calendar className="h-4 w-4 text-primary" />
-                    <span>Today&apos;s Schedule</span>
-                  </h3>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setIsScheduleDialogOpen(true)}
-                    className="h-8 rounded-xl font-bold text-xs gap-1 cursor-pointer"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>Add Shift</span>
-                  </Button>
-                </div>
-
-                <div className="space-y-3">
-                  {todayShifts.map((s) => {
-                    const durationSec = ShiftTimingEngine.getWorkedDurationSeconds(s);
-                    const durationStr = formatHumanDurationFromSeconds(durationSec);
-
-                    return (
-                      <div
-                        key={s.id}
-                        className="p-4 rounded-2xl bg-card border border-border/80 space-y-3 shadow-2xs hover:shadow-xs transition-all"
-                      >
-                        {/* 1. Header: Shift Title & Hospital */}
-                        <div className="space-y-0.5">
-                          <h4 className="text-sm font-bold text-foreground tracking-tight">
-                            {s.shiftName || `${s.department} Shift`}
-                          </h4>
-                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-                            <Building2 className="h-3.5 w-3.5 text-primary shrink-0" />
-                            <span className="truncate max-w-[240px] sm:max-w-md">{s.hospital}</span>
-                          </div>
-                        </div>
-
-                        {/* 2. Metadata Block: Time & Duration */}
-                        <div className="flex items-center justify-between text-xs font-mono pt-2 border-t border-border/30">
-                          <div className="flex items-center gap-1.5 text-foreground font-bold">
-                            <Clock className="h-3.5 w-3.5 text-primary shrink-0" />
-                            <span>
-                              {s.actualStart || s.scheduledStart} → {s.actualEnd || s.scheduledEnd}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1 text-muted-foreground font-semibold">
-                            <span>Duration</span>
-                            <span>•</span>
-                            <span className="text-primary font-bold">{durationStr}</span>
-                          </div>
-                        </div>
-
-                        {/* 3. Status Badge & Action Button Row */}
-                        <div className="flex items-center justify-between pt-1">
-                          <StatusBadge status={s.status} size="sm" />
-
-                          {s.status === "upcoming" && (
-                            <Button
-                              size="sm"
-                              onClick={() => handleStartShift(s.id)}
-                              className="h-8 px-3.5 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer shadow-2xs transition-all active:scale-95"
-                            >
-                              Start Shift
-                            </Button>
-                          )}
-
-                          {s.status === "active" && (
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              onClick={() => handleEndShift(s.id)}
-                              className="h-8 px-3.5 rounded-xl text-xs font-bold cursor-pointer shadow-2xs transition-all active:scale-95"
-                            >
-                              End Shift
-                            </Button>
-                          )}
-
-                          {s.status === "completed" && (
-                            <div className="flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              <span>Shift Completed</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+            {/* Today's Schedule Section (Multi-Shift Expandable List) */}
+            <TodaysScheduleCard
+              shifts={todayShifts}
+              todayIso={todayIso}
+              onAddShift={() => setIsScheduleDialogOpen(true)}
+              onStartShift={handleStartShift}
+              onEndShift={handleEndShift}
+            />
           </div>
 
           {/* Secondary Column: Upcoming Shifts Section */}

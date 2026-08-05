@@ -36,15 +36,13 @@ export default function ActivityPage() {
   const [timeRange, setTimeRange] = useState<TimeRange>("month");
   const [targetMonthDate, setTargetMonthDate] = useState<Date>(new Date());
   
-  // Custom date range state (defaults to last 30 days)
-  const [customStartDate, setCustomStartDate] = useState<string>(() => {
-    if (typeof window === "undefined") return "2026-07-01";
-    return new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
-  });
-  const [customEndDate, setCustomEndDate] = useState<string>(() => {
-    if (typeof window === "undefined") return "2026-08-01";
-    return new Date().toISOString().split("T")[0];
-  });
+  // Custom date range state (defaults to last 30 days, computed via lazy initializer)
+  const [customStartDate, setCustomStartDate] = useState<string>(
+    () => new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]
+  );
+  const [customEndDate, setCustomEndDate] = useState<string>(
+    () => new Date().toISOString().split("T")[0]
+  );
 
   // Drill-Down Sheet Modal States
   const [isShiftHistoryOpen, setIsShiftHistoryOpen] = useState<boolean>(false);
@@ -171,7 +169,6 @@ export default function ActivityPage() {
             {/* Section 2 — 4 Interactive Entry Point Insight Cards */}
             <OverviewInsightCards
               analytics={analytics}
-              onOpenShiftHistory={() => setIsShiftHistoryOpen(true)}
               onOpenWorkHours={() => setIsWorkHoursOpen(true)}
               onOpenDepartments={() => setIsDepartmentsOpen(true)}
               onOpenPerformance={() => setIsPerformanceOpen(true)}

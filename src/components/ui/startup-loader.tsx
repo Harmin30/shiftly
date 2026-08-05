@@ -52,28 +52,30 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
   const isLoginPage = pathname === "/login";
 
   // Bypassed by default for simple reloads / recent activity; activated for cold launch
-  const [isColdStart, setIsColdStart] = useState<boolean>(false);
-  const [isDismissed, setIsDismissed] = useState<boolean>(true);
+  // Use lazy initializers to avoid synchronous setState in effects
+  const [isColdStart] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return !checkIsReloadOrRecentActivity();
+  });
+  const [isDismissed, setIsDismissed] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    return checkIsReloadOrRecentActivity();
+  });
   const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
 
   const [progress, setProgress] = useState(0);
-  const [targetProgress, setTargetProgress] = useState(0);
+  const [targetProgress, setTargetProgress] = useState(() => {
+    if (typeof window === "undefined") return 0;
+    return !checkIsReloadOrRecentActivity() ? 20 : 0;
+  });
   const [statusMessage, setStatusMessage] = useState("Welcome to Shiftly...");
 
   const isTransitioningRef = useRef(false);
   const mountTimeRef = useRef<number>(0);
 
-  // 1. Cold-start detection & activity tracking post-hydration
+  // 1. Cold-start activity tracking post-hydration (detection moved to lazy initializers above)
   useEffect(() => {
     mountTimeRef.current = Date.now();
-    const isReloadOrRecent = checkIsReloadOrRecentActivity();
-
-    if (!isReloadOrRecent) {
-      // Genuine cold launch: activate startup loader UI
-      setIsColdStart(true);
-      setIsDismissed(false);
-      setTargetProgress(20);
-    }
 
     const updateActivity = () => {
       try {
@@ -105,26 +107,31 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
     // Journey A — Unauthenticated Visitor / Login Page:
     // Display branded Launch Loader without workspace/sync messages
     if (isUnauthenticated || isLoginPage) {
-      setStatusMessage("Welcome to Shiftly...");
-      setTargetProgress(100);
+      // Use requestAnimationFrame to avoid synchronous setState in effect body
+      requestAnimationFrame(() => {
+        setStatusMessage("Welcome to Shiftly...");
+        setTargetProgress(100);
+      });
       return;
     }
 
     // Journey B — Authenticated User:
     // Display workspace restoration & sync milestones
-    if (isHydrated && targetProgress < 20) {
-      setTargetProgress(20);
-      setStatusMessage("Preparing workspace...");
-    } else if (isHydrated && !isInitialSyncComplete && targetProgress >= 20 && targetProgress < 60) {
-      setTargetProgress(60);
-      setStatusMessage("Syncing your shifts...");
-    } else if (isHydrated && isInitialSyncComplete && targetProgress >= 60 && targetProgress < 90) {
-      setTargetProgress(90);
-      setStatusMessage("Updating today's schedule...");
-    } else if (isHydrated && isInitialSyncComplete && Boolean(data) && targetProgress >= 90 && targetProgress < 100) {
-      setTargetProgress(100);
-      setStatusMessage("Workspace ready");
-    }
+    requestAnimationFrame(() => {
+      if (isHydrated && targetProgress < 20) {
+        setTargetProgress(20);
+        setStatusMessage("Preparing workspace...");
+      } else if (isHydrated && !isInitialSyncComplete && targetProgress >= 20 && targetProgress < 60) {
+        setTargetProgress(60);
+        setStatusMessage("Syncing your shifts...");
+      } else if (isHydrated && isInitialSyncComplete && targetProgress >= 60 && targetProgress < 90) {
+        setTargetProgress(90);
+        setStatusMessage("Updating today's schedule...");
+      } else if (isHydrated && isInitialSyncComplete && Boolean(data) && targetProgress >= 90 && targetProgress < 100) {
+        setTargetProgress(100);
+        setStatusMessage("Workspace ready");
+      }
+    });
   }, [isColdStart, isDismissed, isUnauthenticated, isLoginPage, isHydrated, isInitialSyncComplete, data, targetProgress]);
 
   // 3. Smooth Progress Bar Animation

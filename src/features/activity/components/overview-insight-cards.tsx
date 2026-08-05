@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faCalendarCheck,
@@ -12,7 +13,6 @@ import type { PeriodAnalytics } from "../utils/activity-utils";
 
 export interface OverviewInsightCardsProps {
   analytics: PeriodAnalytics;
-  onOpenShiftHistory: () => void;
   onOpenWorkHours: () => void;
   onOpenDepartments: () => void;
   onOpenPerformance: () => void;
@@ -20,7 +20,6 @@ export interface OverviewInsightCardsProps {
 
 export function OverviewInsightCards({
   analytics,
-  onOpenShiftHistory,
   onOpenWorkHours,
   onOpenDepartments,
   onOpenPerformance,
@@ -42,10 +41,9 @@ export function OverviewInsightCards({
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-      {/* Card 1 – Completed Shifts */}
-      <button
-        type="button"
-        onClick={onOpenShiftHistory}
+      {/* Card 1 – Completed Shifts (Navigates to /my-shifts Master-Detail page) */}
+      <Link
+        href="/my-shifts"
         className="p-4 rounded-3xl bg-card border border-border/60 shadow-2xs hover:border-primary/50 hover:shadow-xs transition-all space-y-3 text-left cursor-pointer group flex flex-col justify-between"
       >
         <div className="space-y-2 w-full">
@@ -68,10 +66,10 @@ export function OverviewInsightCards({
         </div>
 
         <div className="pt-2 border-t border-border/40 w-full flex items-center justify-between text-xs font-bold text-emerald-600 dark:text-emerald-400 group-hover:underline">
-          <span>View Shift History</span>
+          <span>View All Shifts</span>
           <FontAwesomeIcon icon={faArrowRight} className="text-xs group-hover:translate-x-1 transition-transform" />
         </div>
-      </button>
+      </Link>
 
       {/* Card 2 – Hours Worked */}
       <button
@@ -93,18 +91,18 @@ export function OverviewInsightCards({
               {analytics.totalWorkedTimeFormatted}
             </span>
             <span className="text-xs font-medium text-muted-foreground block truncate">
-              Avg: <strong className="text-foreground font-semibold">{avgDailyHours}h / day</strong> · <strong className="text-amber-600 dark:text-amber-400 font-semibold">{analytics.overtimeHours}h OT</strong>
+              Daily Avg: <strong className="text-foreground font-semibold">{avgDailyHours}h / day</strong>
             </span>
           </div>
         </div>
 
         <div className="pt-2 border-t border-border/40 w-full flex items-center justify-between text-xs font-bold text-primary group-hover:underline">
-          <span>View Work Hours</span>
+          <span>View Worked Hours</span>
           <FontAwesomeIcon icon={faArrowRight} className="text-xs group-hover:translate-x-1 transition-transform" />
         </div>
       </button>
 
-      {/* Card 3 – Departments */}
+      {/* Card 3 – Department Focus */}
       <button
         type="button"
         onClick={onOpenDepartments}
@@ -113,29 +111,29 @@ export function OverviewInsightCards({
         <div className="space-y-2 w-full">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              Departments
+              Top Specialty Focus
             </span>
             <div className="h-7 w-7 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500 group-hover:scale-110 transition-transform">
               <FontAwesomeIcon icon={faBuilding} className="text-sm shrink-0" />
             </div>
           </div>
           <div className="space-y-1">
-            <span className="text-3xl font-black font-mono text-foreground block tracking-tight">
-              {analytics.departmentBreakdown.length}
+            <span className="text-2xl font-black font-mono text-foreground block truncate tracking-tight">
+              {topDept ? topDept.department : "General"}
             </span>
             <span className="text-xs font-medium text-muted-foreground block truncate">
-              Top: <strong className="text-foreground font-semibold">{topDept ? topDept.department : "None"}</strong> ({topDept ? topDept.percentage : 0}%)
+              {topDept ? `${topDept.formattedTime} (${topDept.percentage}%)` : "No breakdown"}
             </span>
           </div>
         </div>
 
         <div className="pt-2 border-t border-border/40 w-full flex items-center justify-between text-xs font-bold text-blue-600 dark:text-blue-400 group-hover:underline">
-          <span>View Department Insights</span>
+          <span>View Departments</span>
           <FontAwesomeIcon icon={faArrowRight} className="text-xs group-hover:translate-x-1 transition-transform" />
         </div>
       </button>
 
-      {/* Card 4 – Performance */}
+      {/* Card 4 – Performance / Longest Shift */}
       <button
         type="button"
         onClick={onOpenPerformance}
@@ -144,18 +142,18 @@ export function OverviewInsightCards({
         <div className="space-y-2 w-full">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              Performance
+              Longest Shift Record
             </span>
             <div className="h-7 w-7 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500 group-hover:scale-110 transition-transform">
               <FontAwesomeIcon icon={faAward} className="text-sm shrink-0" />
             </div>
           </div>
           <div className="space-y-1">
-            <span className="text-3xl font-black font-mono text-foreground block tracking-tight truncate">
+            <span className="text-3xl font-black font-mono text-foreground block tracking-tight">
               {analytics.longestShiftTimeFormatted}
             </span>
             <span className="text-xs font-medium text-muted-foreground block truncate">
-              Longest: <strong className="text-foreground font-semibold">{analytics.longestShiftDate || "N/A"}</strong>
+              Date: <strong className="text-foreground font-semibold">{analytics.longestShiftDate || "N/A"}</strong>
             </span>
           </div>
         </div>

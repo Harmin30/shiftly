@@ -11,15 +11,27 @@ import { NotificationService, type NotificationPreferences } from "@/lib/pwa/not
 import { useNotificationStore } from "@/lib/pwa/notification-store";
 import { useWorkJournalStore } from "@/lib/store";
 import { useToast } from "@/components/ui/toast";
+import { useMounted } from "@/hooks/use-mounted";
 
 export function NotificationSettings() {
+  const mounted = useMounted();
   const { toast } = useToast();
   const { isHydrated } = useWorkJournalStore();
   const { permission, subscription, isInitialized, requestPermission, subscribeDevice, sendTestNotification, isRequesting, isTesting } = useNotificationStore();
-  const isReady = isHydrated && isInitialized;
+  const isReady = mounted && isHydrated && isInitialized;
   
-  // Lazy state initializer for client & fallback defaults
-  const [prefs, setPrefs] = useState<NotificationPreferences>(() => NotificationService.getPreferences());
+  // Safe default initial state for SSR & hydration matching.
+  // Lazy initializer avoids synchronous setState in an effect.
+  const [prefs, setPrefs] = useState<NotificationPreferences>(() => {
+    if (typeof window !== "undefined") {
+      return NotificationService.getPreferences();
+    }
+    return {
+      upcomingShiftReminders: true,
+      shiftChangeAlerts: true,
+      announcements: true,
+    };
+  });
 
   const handleEnableNotifications = async () => {
     const res = await requestPermission();
