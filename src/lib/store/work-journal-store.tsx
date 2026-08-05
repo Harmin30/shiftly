@@ -23,10 +23,10 @@ import {
   formatDeterministicDateLabel,
   formatDeterministicTime,
 } from "@/lib/utils";
+import { StartupLogger } from "@/lib/utils/startup-logger";
 import { getShiftsAction, saveShiftAction, deleteShiftAction } from "@/app/actions/shifts";
 import { getLeavesAction, saveLeaveAction, deleteLeaveAction } from "@/app/actions/leaves";
 import { getPreferencesAction, savePreferencesAction } from "@/app/actions/preferences";
-
 
 import { ShiftTimingEngine } from "@/features/shifts/utils/shift-timing-engine";
 
@@ -100,10 +100,25 @@ const DEFAULT_INITIAL_DATA: WorkJournalData = {
 };
 
 export function WorkJournalProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<WorkJournalData>(DEFAULT_INITIAL_DATA);
-  const [isHydrated, setIsHydrated] = useState<boolean>(false);
+  const [data, setData] = useState<WorkJournalData>(() => {
+    // Lazy initializer: local-first hydration runs during first render (no effect needed)
+    if (typeof window === "undefined") return DEFAULT_INITIAL_DATA;
+    const loaded = adapter.loadData();
+    if (loaded) {
+      if (loaded.schemaVersion !== 2) {
+        loaded.schemaVersion = 2;
+        if (!Array.isArray(loaded.shifts)) {
+          const legacyShift = (loaded as unknown as { shift?: PersonalShift }).shift;
+          loaded.shifts = legacyShift ? [legacyShift] : [];
+        }
+      }
+      return loaded;
+    }
+    return DEFAULT_INITIAL_DATA;
+  });
+  const [isHydrated] = useState<boolean>(() => typeof window !== "undefined");
   const [isInitialSyncComplete, setIsInitialSyncComplete] = useState<boolean>(false);
-  const [syncStatus, setSyncStatus] = useState<SyncState>("updating");
+  const [syncStatus, setSyncStatus] = useState<SyncState>("idle");
   const syncedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isInitialSyncRef = useRef<boolean>(true);
 
@@ -123,30 +138,20 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     }, 3500);
   };
 
-  // Load persisted data after initial hydration & sync with Neon DB
+  // Deferred Background Cloud Sync (local hydration handled by useState lazy initializer above)
   useEffect(() => {
-    const loaded = adapter.loadData();
-    const timer = setTimeout(() => {
-      if (loaded) {
-        // Schema v2 Migration: Migrate legacy single-shift structure to shifts[] once
-        if (loaded.schemaVersion !== 2) {
-          loaded.schemaVersion = 2;
-          if (!Array.isArray(loaded.shifts)) {
-            const legacyShift = (loaded as unknown as { shift?: PersonalShift }).shift;
-            loaded.shifts = legacyShift ? [legacyShift] : [];
-          }
-        }
-        setData(loaded);
-      }
-      setIsHydrated(true);
-    }, 0);
+    StartupLogger.markProfileLoaded();
+    StartupLogger.markShiftsLoaded();
 
+    // Background Sync helper
     const syncFromCloud = async () => {
       try {
         if (typeof navigator !== "undefined" && !navigator.onLine) {
           setSyncStatus("offline");
           return;
         }
+
+        setSyncStatus("updating");
 
         const [prefsRes, shiftsRes, leavesRes] = await Promise.all([
           getPreferencesAction(),
@@ -185,7 +190,6 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
           if (shiftsRes.data) {
             const mergedMap = new Map<string, PersonalShift>();
 
-            // Process cloud database records while preserving local mood/notes if cloud record is empty
             shiftsRes.data.forEach((cloudShift) => {
               const localMatch = prev.shifts.find((s) => s.id === cloudShift.id);
               if (localMatch) {
@@ -201,7 +205,6 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
               }
             });
 
-            // Retain local shifts not yet present in cloud payload
             prev.shifts.forEach((localShift) => {
               if (!mergedMap.has(localShift.id)) {
                 mergedMap.set(localShift.id, localShift);
@@ -252,7 +255,19 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    syncFromCloud();
+    // 3. Schedule Background Sync via requestIdleCallback so first paint is uninterrupted
+    let idleId: number | null = null;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      idleId = window.requestIdleCallback(() => {
+        syncFromCloud();
+      });
+    } else {
+      timeoutId = setTimeout(() => {
+        syncFromCloud();
+      }, 100);
+    }
 
     const handleOnline = () => {
       syncFromCloud();
@@ -265,7 +280,10 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     return () => {
-      clearTimeout(timer);
+      if (idleId !== null && typeof window !== "undefined" && "cancelIdleCallback" in window) {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timeoutId) clearTimeout(timeoutId);
       if (syncedTimerRef.current) clearTimeout(syncedTimerRef.current);
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);

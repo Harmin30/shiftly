@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { useWorkJournalStore, parseShiftStartMs } from "@/lib/store";
 import { useMounted } from "@/hooks/use-mounted";
 import { formatDeterministicDateLabel, formatDeterministicDateIso } from "@/lib/utils";
+import { StartupLogger } from "@/lib/utils/startup-logger";
 import type { ShiftMood } from "@/lib/store/types";
 
 import { isReminderDue } from "@/lib/services/shift-reminder-service";
@@ -49,27 +50,35 @@ export default function HomePage() {
   const [isPreviousBannerDismissed, setIsPreviousBannerDismissed] = useState<boolean>(false);
   const [isTransferDialogOpen, setIsTransferDialogOpen] = useState<boolean>(false);
 
-  const todayIso = formatDeterministicDateIso(new Date());
+  // Mark First UI Rendered & Interactive milestones
+  useEffect(() => {
+    if (mounted && isHydrated) {
+      StartupLogger.markFirstUiRendered();
+      StartupLogger.markInteractive();
+    }
+  }, [mounted, isHydrated]);
 
-  // Today's shifts
-  const todayShifts = data.shifts.filter((s) => s.date === todayIso);
-
-  // Active shift (any date)
-  const activeShift = data.shifts.find((s) => s.status === "active");
-
-  // Check for active shift left over from a previous day ("Forgot to End Shift")
-  const previousActiveShift = data.shifts.find(
-    (s) => s.status === "active" && s.date !== todayIso
-  );
-
-  // Next upcoming shift (today's upcoming or future dates)
-  const nextShift = data.shifts
-    .filter((s) => s.status === "upcoming")
-    .sort((a, b) => parseShiftStartMs(a) - parseShiftStartMs(b))[0];
-
-  const todayLeave = data.leaves.find(
-    (l) => l.startDate === todayIso || l.endDate === todayIso || l.date === todayIso
-  );
+  // Memoize shift selections to isolate from 1-second interval live tick
+  const { todayIso, todayShifts, activeShift, previousActiveShift, nextShift, todayLeave } = useMemo(() => {
+    const iso = formatDeterministicDateIso(new Date());
+    const tShifts = data.shifts.filter((s) => s.date === iso);
+    const aShift = data.shifts.find((s) => s.status === "active");
+    const prevActive = data.shifts.find((s) => s.status === "active" && s.date !== iso);
+    const nShift = data.shifts
+      .filter((s) => s.status === "upcoming")
+      .sort((a, b) => parseShiftStartMs(a) - parseShiftStartMs(b))[0];
+    const tLeave = data.leaves.find(
+      (l) => l.startDate === iso || l.endDate === iso || l.date === iso
+    );
+    return {
+      todayIso: iso,
+      todayShifts: tShifts,
+      activeShift: aShift,
+      previousActiveShift: prevActive,
+      nextShift: nShift,
+      todayLeave: tLeave,
+    };
+  }, [data.shifts, data.leaves]);
 
   const reminderFiredRef = useRef<Record<string, boolean>>({});
 

@@ -13,7 +13,25 @@ interface PWAProviderProps {
 
 export function PWAProvider({ children }: PWAProviderProps) {
   useEffect(() => {
-    NotificationStore.initialize();
+    let idleId: number | null = null;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      idleId = window.requestIdleCallback(() => {
+        NotificationStore.initialize();
+      });
+    } else {
+      timeoutId = setTimeout(() => {
+        NotificationStore.initialize();
+      }, 100);
+    }
+
+    return () => {
+      if (idleId !== null && typeof window !== "undefined" && "cancelIdleCallback" in window) {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timeoutId) clearTimeout(timeoutId);
+    };
   }, []);
 
   return (

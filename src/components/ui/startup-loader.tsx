@@ -7,9 +7,18 @@ import { Clock, Sparkles } from "lucide-react";
 import { useWorkJournalStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
+import { StartupLogger } from "@/lib/utils/startup-logger";
+
 const INACTIVITY_THRESHOLD_MS = 3 * 60 * 1000; // 3 minutes
 const LAST_ACTIVE_KEY = "shiftly_last_active_time";
-const MIN_LAUNCH_DURATION_MS = 1800; // 1.8s premium branding duration for first-time / logged-out launch
+
+/**
+ * Grace period before mounting the startup loader overlay.
+ * If hydration completes within this window, the loader never appears.
+ * This eliminates the brief flash on fast devices while preserving
+ * the branded loader experience on slower startups.
+ */
+const LOADER_THRESHOLD_MS = 220;
 
 /**
  * Robust browser check to detect simple reloads (Cmd+R, F5, Dev Fast Refresh)
@@ -46,37 +55,54 @@ function checkIsReloadOrRecentActivity(): boolean {
 export function StartupLoader({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { status: sessionStatus } = useSession();
-  const { isHydrated, isInitialSyncComplete, data } = useWorkJournalStore();
+  const { isHydrated } = useWorkJournalStore();
 
   const isUnauthenticated = sessionStatus === "unauthenticated";
   const isLoginPage = pathname === "/login";
 
+  // Mark Auth restored timing
+  useEffect(() => {
+    if (sessionStatus !== "loading") {
+      StartupLogger.markAuthRestored();
+    }
+  }, [sessionStatus]);
+
   // Bypassed by default for simple reloads / recent activity; activated for cold launch
-  // Use lazy initializers to avoid synchronous setState in effects
   const [isColdStart] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     return !checkIsReloadOrRecentActivity();
   });
+
+  // --- Hysteresis Guard State ---
+  // The loader is NOT mounted immediately. Instead, a threshold timer runs.
+  // If hydration wins the race, the loader never mounts (no flash).
+  // If the timer fires first, the loader fades in for the slow-startup path.
+  const [shouldShowLoader, setShouldShowLoader] = useState<boolean>(false);
+  const [isFadingIn, setIsFadingIn] = useState<boolean>(false);
   const [isDismissed, setIsDismissed] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
     return checkIsReloadOrRecentActivity();
   });
-  const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
 
-  const [progress, setProgress] = useState(0);
-  const [targetProgress, setTargetProgress] = useState(() => {
-    if (typeof window === "undefined") return 0;
-    return !checkIsReloadOrRecentActivity() ? 20 : 0;
-  });
-  const [statusMessage, setStatusMessage] = useState("Welcome to Shiftly...");
+  const thresholdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const isTransitioningRef = useRef(false);
-  const mountTimeRef = useRef<number>(0);
+  // Ref tracks latest readiness so the threshold timer callback can check it
+  const isReadyRef = useRef<boolean>(false);
 
-  // 1. Cold-start activity tracking post-hydration (detection moved to lazy initializers above)
+  // Compute readiness during render for derived states
+  const isReady = isHydrated || isUnauthenticated || isLoginPage;
+
+  // Sync the ref in an effect — the timer callback reads it asynchronously
   useEffect(() => {
-    mountTimeRef.current = Date.now();
+    isReadyRef.current = isReady;
+  }, [isReady]);
 
+  // Derived states — no effects needed for these
+  const showOverlay = isColdStart && shouldShowLoader && !isDismissed;
+  const isFadingOut = showOverlay && isReady;
+
+  // 1. Cold-start activity tracking
+  useEffect(() => {
     const updateActivity = () => {
       try {
         localStorage.setItem(LAST_ACTIVE_KEY, Date.now().toString());
@@ -100,92 +126,36 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // 2. Journey A vs Journey B Status Message & Milestone Progress Coordinator
+  // 2. Cancelable Threshold Timer: Only mount the loader if hydration takes too long
   useEffect(() => {
     if (!isColdStart || isDismissed) return;
 
-    // Journey A — Unauthenticated Visitor / Login Page:
-    // Display branded Launch Loader without workspace/sync messages
-    if (isUnauthenticated || isLoginPage) {
-      // Use requestAnimationFrame to avoid synchronous setState in effect body
+    thresholdTimerRef.current = setTimeout(() => {
+      thresholdTimerRef.current = null;
+      // If readiness arrived before the timer, skip mounting the loader entirely
+      if (isReadyRef.current) return;
+      // Hydration didn't complete in time — mount and fade in the loader
+      setShouldShowLoader(true);
+      // Start invisible, then fade in on next frame for smooth entrance
       requestAnimationFrame(() => {
-        setStatusMessage("Welcome to Shiftly...");
-        setTargetProgress(100);
+        setIsFadingIn(true);
       });
-      return;
-    }
+    }, LOADER_THRESHOLD_MS);
 
-    // Journey B — Authenticated User:
-    // Display workspace restoration & sync milestones
-    requestAnimationFrame(() => {
-      if (isHydrated && targetProgress < 20) {
-        setTargetProgress(20);
-        setStatusMessage("Preparing workspace...");
-      } else if (isHydrated && !isInitialSyncComplete && targetProgress >= 20 && targetProgress < 60) {
-        setTargetProgress(60);
-        setStatusMessage("Syncing your shifts...");
-      } else if (isHydrated && isInitialSyncComplete && targetProgress >= 60 && targetProgress < 90) {
-        setTargetProgress(90);
-        setStatusMessage("Updating today's schedule...");
-      } else if (isHydrated && isInitialSyncComplete && Boolean(data) && targetProgress >= 90 && targetProgress < 100) {
-        setTargetProgress(100);
-        setStatusMessage("Workspace ready");
+    return () => {
+      if (thresholdTimerRef.current) {
+        clearTimeout(thresholdTimerRef.current);
+        thresholdTimerRef.current = null;
       }
-    });
-  }, [isColdStart, isDismissed, isUnauthenticated, isLoginPage, isHydrated, isInitialSyncComplete, data, targetProgress]);
+    };
+  }, [isColdStart, isDismissed]);
 
-  // 3. Smooth Progress Bar Animation
+  // 3. Fade-out completion: once readiness triggers fade-out, dismiss after the CSS transition
   useEffect(() => {
-    if (!isColdStart || isDismissed) return;
-
-    const interval = setInterval(() => {
-      setProgress((curr) => {
-        if (curr >= targetProgress) return curr;
-        const diff = targetProgress - curr;
-        const step = Math.max(1, Math.ceil(diff / 3));
-        return Math.min(100, curr + step);
-      });
-    }, 16);
-
-    return () => clearInterval(interval);
-  }, [isColdStart, isDismissed, targetProgress]);
-
-  // 4. Dismissal Sequence
-  useEffect(() => {
-    if (!isColdStart || isDismissed || isTransitioningRef.current) return;
-
-    // For unauthenticated visitor reaching login page: maintain 1.8s branding duration & 300ms smooth fade
-    if (isUnauthenticated || isLoginPage) {
-      if (progress >= 100 && targetProgress >= 100) {
-        isTransitioningRef.current = true;
-
-        const elapsed = Date.now() - (mountTimeRef.current || Date.now());
-        const remaining = Math.max(0, MIN_LAUNCH_DURATION_MS - elapsed);
-
-        const holdTimer = setTimeout(() => {
-          setIsFadingOut(true);
-          setTimeout(() => setIsDismissed(true), 300);
-        }, remaining);
-
-        return () => clearTimeout(holdTimer);
-      }
-      return;
-    }
-
-    // For authenticated user: dismiss workspace loader immediately when sync completes
-    if (isHydrated && isInitialSyncComplete && progress >= 100 && targetProgress >= 100) {
-      isTransitioningRef.current = true;
-
-      const holdTimer = setTimeout(() => {
-        setIsFadingOut(true);
-        setTimeout(() => setIsDismissed(true), 250);
-      }, 150);
-
-      return () => clearTimeout(holdTimer);
-    }
-  }, [isColdStart, isHydrated, isInitialSyncComplete, progress, targetProgress, isDismissed, isUnauthenticated, isLoginPage]);
-
-  const showOverlay = isColdStart && !isDismissed;
+    if (!isFadingOut) return;
+    const fadeTimer = setTimeout(() => setIsDismissed(true), 300);
+    return () => clearTimeout(fadeTimer);
+  }, [isFadingOut]);
 
   return (
     <>
@@ -195,7 +165,11 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
         <div
           className={cn(
             "fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-slate-950 text-white p-6 transition-all duration-300 ease-out select-none",
-            isFadingOut ? "opacity-0 scale-105 pointer-events-none" : "opacity-100 scale-100"
+            isFadingOut
+              ? "opacity-0 scale-105 pointer-events-none"
+              : isFadingIn
+                ? "opacity-100 scale-100"
+                : "opacity-0 scale-100"
           )}
           style={{
             paddingTop: "calc(1.5rem + var(--sat))",
@@ -223,18 +197,15 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
               </p>
             </div>
 
-            {/* Stage status & progress */}
+            {/* Stage status */}
             <div className="pt-4 flex flex-col items-center space-y-2">
               <div className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-900/90 border border-slate-800 text-xs font-mono text-slate-300 shadow-inner">
                 <Sparkles className="h-3.5 w-3.5 text-cyan-400 animate-pulse shrink-0" />
-                <span>{statusMessage}</span>
+                <span>Launching...</span>
               </div>
 
               <div className="w-40 h-1 bg-slate-800/80 rounded-full overflow-hidden mt-2">
-                <div
-                  className="h-full bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-500 rounded-full transition-all duration-150 ease-out"
-                  style={{ width: `${progress}%` }}
-                />
+                <div className="h-full bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-500 rounded-full animate-pulse w-full" />
               </div>
             </div>
           </div>
@@ -243,3 +214,4 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
     </>
   );
 }
+
