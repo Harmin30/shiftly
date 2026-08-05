@@ -45,6 +45,10 @@ function CalendarContent() {
   // Adaptive Calendar Collapse state (true when date is selected & collapsed into Week Strip)
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
 
+  // Navigation direction for week strip and day content transitions
+  const [weekDirection, setWeekDirection] = useState<-1 | 1>(1);
+  const [monthDirection, setMonthDirection] = useState<-1 | 1>(1);
+
   // Clean Pagination state (5 shifts per page)
   const [currentPage, setCurrentPage] = useState<number>(1);
 
@@ -120,21 +124,31 @@ function CalendarContent() {
 
   // Navigation handlers
   const handlePrevMonth = () => {
+    setMonthDirection(-1);
     setCurrentDate(new Date(year, month - 1, 1));
   };
 
   const handleNextMonth = () => {
+    setMonthDirection(1);
     setCurrentDate(new Date(year, month + 1, 1));
   };
 
   const handleToday = () => {
     const today = new Date();
+    const currentMonthVal = year * 12 + month;
+    const targetMonthVal = today.getFullYear() * 12 + today.getMonth();
+    if (targetMonthVal !== currentMonthVal) {
+      setMonthDirection(targetMonthVal > currentMonthVal ? 1 : -1);
+    }
     setCurrentDate(today);
     setSelectedDateString(formatDateKey(today));
     setCurrentPage(1);
   };
 
   const handleSelectDay = (dateStr: string) => {
+    // Infer direction from date comparison for smooth transitions
+    const dir = dateStr > selectedDateString ? 1 : dateStr < selectedDateString ? -1 : 1;
+    setWeekDirection(dir as -1 | 1);
     setSelectedDateString(dateStr);
     setCurrentPage(1); // Reset pagination for new date
     setSelectedShiftIds(new Set());
@@ -148,6 +162,7 @@ function CalendarContent() {
 
   // Step Day (+1 or -1) for Touch Drag / Swipe Gestures
   const handleStepDay = (direction: -1 | 1) => {
+    setWeekDirection(direction);
     const d = new Date(selectedDateString + "T00:00:00");
     if (isNaN(d.getTime())) return;
     d.setDate(d.getDate() + direction);
@@ -157,6 +172,7 @@ function CalendarContent() {
 
   // Step Week (+1 or -1) for Mobile Week Strip Touch Gestures
   const handleStepWeek = (direction: -1 | 1) => {
+    setWeekDirection(direction);
     const d = new Date(selectedDateString + "T00:00:00");
     if (isNaN(d.getTime())) return;
     d.setDate(d.getDate() + direction * 7);
@@ -362,16 +378,18 @@ function CalendarContent() {
           onPrevMonth={handlePrevMonth}
           onNextMonth={handleNextMonth}
           onToday={handleToday}
+          weekDirection={weekDirection}
+          monthDirection={monthDirection}
         />
 
         {/* Selected Day Content (Swipe left for next day, swipe right for previous day) */}
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" custom={weekDirection}>
           <motion.div
             key={selectedDateString}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.15, ease: "easeInOut" }}
+            initial={{ opacity: 0, x: weekDirection > 0 ? 24 : -24 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: weekDirection > 0 ? -24 : 24 }}
+            transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}
             onPanEnd={(_, info) => {
               if (info.offset.x < -60) handleStepDay(1); // Swipe left → next day
               else if (info.offset.x > 60) handleStepDay(-1); // Swipe right → prev day

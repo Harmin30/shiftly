@@ -1,5 +1,4 @@
-"use client";
-
+import { motion } from "framer-motion";
 import type { PersonalShift, LeaveEntry } from "@/lib/store/types";
 import type { CalendarDay } from "../utils/calendar-utils";
 import { ShiftIndicator } from "./shift-indicator";
@@ -24,9 +23,13 @@ export function DayCell({ day, shifts, shift, leave, isSelected, onSelect }: Day
     >
       {/* Day Number Circle */}
       {isSelected ? (
-        <span className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-black bg-primary text-primary-foreground shadow-sm transition-all duration-150">
+        <motion.span
+          layoutId="month-day-selected"
+          className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full text-xs font-black bg-primary text-primary-foreground shadow-sm"
+          transition={{ type: "spring", stiffness: 500, damping: 35 }}
+        >
           {dayNumber}
-        </span>
+        </motion.span>
       ) : isToday ? (
         <span className="relative flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold bg-primary/10 text-primary transition-all duration-150">
           {dayNumber}

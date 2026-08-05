@@ -1,5 +1,4 @@
-"use client";
-
+import { motion, AnimatePresence } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -8,6 +7,7 @@ export interface MonthNavigationProps {
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onToday: () => void;
+  monthDirection?: -1 | 1;
 }
 
 export function MonthNavigation({
@@ -15,6 +15,7 @@ export function MonthNavigation({
   onPrevMonth,
   onNextMonth,
   onToday,
+  monthDirection = 1,
 }: MonthNavigationProps) {
   const monthYearLabel = new Intl.DateTimeFormat("en-US", {
     month: "long",
@@ -32,16 +33,29 @@ export function MonthNavigation({
   return (
     <div className="flex items-center justify-between px-1 py-1">
       {/* Month & Year Title */}
-      <div className="flex items-center gap-2">
-        <h2 className="text-xl font-black tracking-tight text-foreground">
-          {monthYearLabel}
-        </h2>
+      <div className="flex items-center gap-2 overflow-hidden relative min-h-[32px]">
+        <AnimatePresence mode="popLayout" custom={monthDirection}>
+          <motion.h2
+            key={monthYearLabel}
+            custom={monthDirection}
+            initial={{ opacity: 0, x: monthDirection > 0 ? 40 : -40 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: monthDirection > 0 ? -40 : 40 }}
+            transition={{
+              x: { type: "tween", duration: 0.2, ease: [0.25, 0.1, 0.25, 1] },
+              opacity: { duration: 0.15 },
+            }}
+            className="text-xl font-black tracking-tight text-foreground"
+          >
+            {monthYearLabel}
+          </motion.h2>
+        </AnimatePresence>
         {!isCurrentMonthThisYear() && (
           <Button
             variant="ghost"
             size="sm"
             onClick={onToday}
-            className="h-7 text-[11px] font-bold px-2 rounded-full bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer"
+            className="h-7 text-[11px] font-bold px-2 rounded-full bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer shrink-0"
           >
             Today
           </Button>

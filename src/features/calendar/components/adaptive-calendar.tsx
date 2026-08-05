@@ -28,7 +28,15 @@ export interface AdaptiveCalendarProps {
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onToday: () => void;
+  /** Direction of the last week navigation: 1 = forward, -1 = backward */
+  weekDirection?: -1 | 1;
+  /** Direction of the last month navigation: 1 = forward, -1 = backward */
+  monthDirection?: -1 | 1;
 }
+
+// Slide distance in pixels for week and month transitions
+const WEEK_SLIDE_PX = 80;
+const MONTH_SLIDE_PX = 80;
 
 export function AdaptiveCalendar({
   currentDate,
@@ -42,6 +50,8 @@ export function AdaptiveCalendar({
   onPrevMonth,
   onNextMonth,
   onToday,
+  weekDirection = 1,
+  monthDirection = 1,
 }: AdaptiveCalendarProps) {
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -105,6 +115,47 @@ export function AdaptiveCalendar({
     return `${startDay} ${startMonth} – ${endDay} ${endMonth}`;
   }, [currentWeekDays, monthLabel]);
 
+  // Unique key for the current week strip (Monday's ISO date)
+  const weekKey = currentWeekDays.length > 0 ? currentWeekDays[0].dateString : "week";
+
+  // Unique key for the current month view
+  const monthKey = `${year}-${month}`;
+
+  // Direction-aware slide variants for the week strip
+  const weekSlideVariants = {
+    enter: (dir: number) => ({
+      x: dir > 0 ? WEEK_SLIDE_PX : -WEEK_SLIDE_PX,
+      opacity: 0,
+    }),
+    center: {
+      x: 0,
+      opacity: 1,
+    },
+    exit: (dir: number) => ({
+      x: dir > 0 ? -WEEK_SLIDE_PX : WEEK_SLIDE_PX,
+      opacity: 0,
+    }),
+  };
+
+  // Direction-aware slide variants for the month grid
+  const monthSlideVariants = {
+    enter: (dir: number) => ({
+      x: dir > 0 ? MONTH_SLIDE_PX : -MONTH_SLIDE_PX,
+      opacity: 0,
+    }),
+    center: {
+      x: 0,
+      opacity: 1,
+    },
+    exit: (dir: number) => ({
+      x: dir > 0 ? -MONTH_SLIDE_PX : MONTH_SLIDE_PX,
+      opacity: 0,
+    }),
+  };
+
+  const activeDirection = isCollapsed ? weekDirection : monthDirection;
+  const activeLabel = isCollapsed ? weekRangeLabel : monthLabel;
+
   return (
     <div className="space-y-3">
       {/* Sleek Control Bar: Full Date Range on Left, Compact Month/Week Switcher on Right */}
@@ -114,10 +165,23 @@ export function AdaptiveCalendar({
           <div className="h-7.5 w-7.5 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
             <CalendarDays className="h-4 w-4" />
           </div>
-          <div className="text-left min-w-0 flex-1">
-            <h4 className="text-xs sm:text-sm font-black text-foreground tracking-tight leading-tight truncate">
-              {isCollapsed ? weekRangeLabel : monthLabel}
-            </h4>
+          <div className="text-left min-w-0 flex-1 overflow-hidden relative min-h-[20px]">
+            <AnimatePresence mode="popLayout" custom={activeDirection}>
+              <motion.h4
+                key={activeLabel}
+                custom={activeDirection}
+                initial={{ opacity: 0, x: activeDirection > 0 ? 30 : -30 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: activeDirection > 0 ? -30 : 30 }}
+                transition={{
+                  x: { type: "tween", duration: 0.2, ease: [0.25, 0.1, 0.25, 1] },
+                  opacity: { duration: 0.15 },
+                }}
+                className="text-xs sm:text-sm font-black text-foreground tracking-tight leading-tight truncate"
+              >
+                {activeLabel}
+              </motion.h4>
+            </AnimatePresence>
           </div>
         </div>
 
@@ -163,30 +227,49 @@ export function AdaptiveCalendar({
             transition={{ duration: 0.25, ease: "easeInOut" }}
             className="space-y-3 overflow-hidden"
           >
-            <MonthNavigation
-              currentDate={currentDate}
-              onPrevMonth={onPrevMonth}
-              onNextMonth={onNextMonth}
-              onToday={onToday}
-            />
+            <div className="overflow-hidden relative">
+              <AnimatePresence initial={false} mode="popLayout" custom={monthDirection}>
+                <motion.div
+                  key={monthKey}
+                  custom={monthDirection}
+                  variants={monthSlideVariants}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  transition={{
+                    x: { type: "tween", duration: 0.2, ease: [0.25, 0.1, 0.25, 1] },
+                    opacity: { duration: 0.15 },
+                  }}
+                  className="space-y-3"
+                >
+                  <MonthNavigation
+                    currentDate={currentDate}
+                    onPrevMonth={onPrevMonth}
+                    onNextMonth={onNextMonth}
+                    onToday={onToday}
+                    monthDirection={monthDirection}
+                  />
 
-            <MonthSummary
-              year={year}
-              month={month}
-              shifts={shifts}
-              leaves={leaves}
-            />
+                  <MonthSummary
+                    year={year}
+                    month={month}
+                    shifts={shifts}
+                    leaves={leaves}
+                  />
 
-            <MonthGrid
-              days={calendarDays}
-              shifts={shifts}
-              leaves={leaves}
-              selectedDateString={selectedDateString}
-              onSelectDay={(day) => {
-                onSelectDay(day.dateString);
-                onToggleCollapse(); // Collapse into Week View on day tap
-              }}
-            />
+                  <MonthGrid
+                    days={calendarDays}
+                    shifts={shifts}
+                    leaves={leaves}
+                    selectedDateString={selectedDateString}
+                    onSelectDay={(day) => {
+                      onSelectDay(day.dateString);
+                      onToggleCollapse(); // Collapse into Week View on day tap
+                    }}
+                  />
+                </motion.div>
+              </AnimatePresence>
+            </div>
           </motion.div>
         ) : (
           /* COLLAPSED STATE: Mobile Touch Swipeable Pinned 7-Day Week Strip */
@@ -217,59 +300,84 @@ export function AdaptiveCalendar({
                 <ChevronLeft className="h-4 w-4 text-primary" />
               </button>
 
-              {/* 7-Day Grid */}
-              <div className="grid grid-cols-7 gap-1 text-center flex-1">
-                {currentWeekDays.map((day) => {
-                  const dayShifts = findShiftsForDate(shifts, day.dateString);
-                  const dayLeave = findLeaveForDate(leaves, day.dateString);
-                  const isSelected = day.dateString === selectedDateString;
-                  const weekdayShort = new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(day.date);
+              {/* Direction-Aware Animated 7-Day Grid */}
+              <div className="flex-1 overflow-hidden relative">
+                <AnimatePresence initial={false} mode="popLayout" custom={weekDirection}>
+                  <motion.div
+                    key={weekKey}
+                    custom={weekDirection}
+                    variants={weekSlideVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={{
+                      x: { type: "tween", duration: 0.2, ease: [0.25, 0.1, 0.25, 1] },
+                      opacity: { duration: 0.15 },
+                    }}
+                    className="grid grid-cols-7 gap-1 text-center"
+                  >
+                    {currentWeekDays.map((day) => {
+                      const dayShifts = findShiftsForDate(shifts, day.dateString);
+                      const dayLeave = findLeaveForDate(leaves, day.dateString);
+                      const isSelected = day.dateString === selectedDateString;
+                      const weekdayShort = new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(day.date);
 
-                  return (
-                    <button
-                      key={day.dateString}
-                      type="button"
-                      onClick={() => onSelectDay(day.dateString)}
-                      className={`py-2 px-1 rounded-2xl flex flex-col items-center justify-between min-h-[58px] transition-all cursor-pointer border ${
-                        isSelected
-                          ? "bg-primary text-primary-foreground font-extrabold shadow-sm border-primary"
-                          : day.isToday
-                          ? "bg-primary/10 border-primary/40 text-primary font-bold"
-                          : "bg-card text-foreground border-border/40 hover:bg-muted/60"
-                      }`}
-                    >
-                      <span className={`text-[10px] font-mono font-bold uppercase ${isSelected ? "text-primary-foreground/90" : "text-muted-foreground"}`}>
-                        {weekdayShort}
-                      </span>
-
-                      <span className="text-sm font-black font-mono my-0.5">
-                        {day.dayNumber}
-                      </span>
-
-                      {/* Shift Indicators */}
-                      <div className="flex items-center justify-center gap-0.5 h-1.5">
-                        {dayLeave ? (
-                          <span className={`h-1.5 w-1.5 rounded-full ${isSelected ? "bg-purple-200" : "bg-purple-500"}`} />
-                        ) : dayShifts.length > 0 ? (
-                          dayShifts.slice(0, 3).map((s, idx) => (
-                            <span
-                              key={idx}
-                              className={`h-1.5 w-1.5 rounded-full ${
-                                isSelected
-                                  ? "bg-primary-foreground"
-                                  : s.status === "active" || s.status === "on_break"
-                                  ? "bg-emerald-500"
-                                  : s.status === "completed"
-                                  ? "bg-emerald-600"
-                                  : "bg-blue-500"
-                              }`}
+                      return (
+                        <button
+                          key={day.dateString}
+                          type="button"
+                          onClick={() => onSelectDay(day.dateString)}
+                          className={`relative py-2 px-1 rounded-2xl flex flex-col items-center justify-between min-h-[58px] transition-colors cursor-pointer border ${
+                            isSelected
+                              ? "text-primary-foreground font-extrabold border-transparent"
+                              : day.isToday
+                              ? "bg-primary/10 border-primary/40 text-primary font-bold"
+                              : "bg-card text-foreground border-border/40 hover:bg-muted/60"
+                          }`}
+                        >
+                          {/* Shared layout highlight pill for selected day */}
+                          {isSelected && (
+                            <motion.div
+                              layoutId="week-day-selected"
+                              className="absolute inset-0 rounded-2xl bg-primary shadow-sm"
+                              transition={{ type: "spring", stiffness: 500, damping: 35 }}
                             />
-                          ))
-                        ) : null}
-                      </div>
-                    </button>
-                  );
-                })}
+                          )}
+
+                          <span className={`relative z-10 text-[10px] font-mono font-bold uppercase ${isSelected ? "text-primary-foreground/90" : "text-muted-foreground"}`}>
+                            {weekdayShort}
+                          </span>
+
+                          <span className="relative z-10 text-sm font-black font-mono my-0.5">
+                            {day.dayNumber}
+                          </span>
+
+                          {/* Shift Indicators */}
+                          <div className="relative z-10 flex items-center justify-center gap-0.5 h-1.5">
+                            {dayLeave ? (
+                              <span className={`h-1.5 w-1.5 rounded-full ${isSelected ? "bg-purple-200" : "bg-purple-500"}`} />
+                            ) : dayShifts.length > 0 ? (
+                              dayShifts.slice(0, 3).map((s, idx) => (
+                                <span
+                                  key={idx}
+                                  className={`h-1.5 w-1.5 rounded-full ${
+                                    isSelected
+                                      ? "bg-primary-foreground"
+                                      : s.status === "active" || s.status === "on_break"
+                                      ? "bg-emerald-500"
+                                      : s.status === "completed"
+                                      ? "bg-emerald-600"
+                                      : "bg-blue-500"
+                                  }`}
+                                />
+                              ))
+                            ) : null}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </motion.div>
+                </AnimatePresence>
               </div>
 
               {/* Next Week Side Chevron Button */}
@@ -289,3 +397,4 @@ export function AdaptiveCalendar({
     </div>
   );
 }
+
