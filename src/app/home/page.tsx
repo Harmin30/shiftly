@@ -11,24 +11,40 @@ import type { ShiftMood } from "@/lib/store/types";
 
 import { isReminderDue } from "@/lib/services/shift-reminder-service";
 import { useToast } from "@/components/ui/toast";
+import dynamic from "next/dynamic";
 import {
   HomeHeader,
   PreviousShiftBanner,
   EmptyState,
   CurrentShift,
   UpcomingShiftsSection,
-  DepartmentTransferDialog,
-  StartShiftSheet,
-  MoodSheet,
   TodaysScheduleCard,
 } from "@/features/home/components";
 
-import { ScheduleShiftDialog } from "@/features/shifts/components";
 import type { ShiftFormData } from "@/features/shifts/validators/shift-validator";
 import { Palmtree } from "lucide-react";
-
-import { DeveloperTools } from "@/components/dev/developer-tools";
 import { DashboardSkeleton } from "@/features/home/components/dashboard-skeleton";
+
+const DepartmentTransferDialog = dynamic(
+  () => import("@/features/home/components/department-transfer-dialog").then((m) => m.DepartmentTransferDialog),
+  { ssr: false }
+);
+const StartShiftSheet = dynamic(
+  () => import("@/features/home/components/start-shift-sheet").then((m) => m.StartShiftSheet),
+  { ssr: false }
+);
+const MoodSheet = dynamic(
+  () => import("@/features/home/components/mood-sheet").then((m) => m.MoodSheet),
+  { ssr: false }
+);
+const ScheduleShiftDialog = dynamic(
+  () => import("@/features/shifts/components/schedule-shift-dialog").then((m) => m.ScheduleShiftDialog),
+  { ssr: false }
+);
+const DeveloperTools = dynamic(
+  () => import("@/components/dev/developer-tools").then((m) => m.DeveloperTools),
+  { ssr: false }
+);
 
 
 export default function HomePage() {

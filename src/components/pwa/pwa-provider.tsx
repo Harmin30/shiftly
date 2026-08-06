@@ -2,10 +2,21 @@
 
 import { useEffect, type ReactNode } from "react";
 import { NotificationStore } from "@/lib/pwa/notification-store";
-import { NotificationPermissionSheet } from "./notification-permission-sheet";
-import { InstallBanner } from "./install-banner";
-import { UpdatePrompt } from "./update-prompt";
+import dynamic from "next/dynamic";
 import { NetworkStatusBanner } from "./network-status-banner";
+
+const NotificationPermissionSheet = dynamic(
+  () => import("./notification-permission-sheet").then((m) => m.NotificationPermissionSheet),
+  { ssr: false }
+);
+const InstallBanner = dynamic(
+  () => import("./install-banner").then((m) => m.InstallBanner),
+  { ssr: false }
+);
+const UpdatePrompt = dynamic(
+  () => import("./update-prompt").then((m) => m.UpdatePrompt),
+  { ssr: false }
+);
 
 interface PWAProviderProps {
   children: ReactNode;
