@@ -47,8 +47,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" style={{ backgroundColor: "#0f172a" }}>
+      <head>
+        <link rel="preload" href="/icons/icon-192x192.png" as="image" />
+      </head>
       <body
+        style={{ backgroundColor: "#0f172a" }}
         className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen bg-background text-foreground`}
       >
         <AppProviders>{children}</AppProviders>
