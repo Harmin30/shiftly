@@ -16,12 +16,12 @@ export function BottomNav({ className, ...props }: BottomNavProps) {
     <div
       className="fixed bottom-0 left-0 right-0 z-40 flex justify-center px-4 pointer-events-none md:hidden"
       style={{
-        paddingBottom: "calc(1.1rem + var(--sab))",
+        paddingBottom: "calc(0.85rem + var(--sab))",
       }}
     >
       <nav
         className={cn(
-          "pointer-events-auto flex items-center justify-around w-full max-w-sm h-[52px] px-2 rounded-full bg-[#FCFCFD] dark:bg-[#1a1f2e] backdrop-blur-2xl shadow-[0_12px_32px_-6px_rgba(15,23,42,0.10),0_3px_8px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_12px_32px_-6px_rgba(0,0,0,0.45),0_3px_8px_-2px_rgba(0,0,0,0.25)] border border-[rgba(15,23,42,0.06)] dark:border-white/8",
+          "pointer-events-auto flex items-center justify-around w-full max-w-sm h-[52px] px-2 rounded-full border border-border/40 dark:border-white/10 bg-background/80 backdrop-blur-xl shadow-[0_8px_20px_-4px_rgba(0,0,0,0.08),0_2px_6px_-1px_rgba(0,0,0,0.04)] dark:shadow-[0_8px_20px_-4px_rgba(0,0,0,0.4),0_2px_6px_-1px_rgba(0,0,0,0.2)]",
           className
         )}
         {...props}
