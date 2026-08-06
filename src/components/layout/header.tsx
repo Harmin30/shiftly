@@ -4,7 +4,6 @@ import type { HTMLAttributes } from "react";
 import { Clock } from "lucide-react";
 import { useAppShell } from "./app-shell-provider";
 import { UserAvatarMenu } from "./user-avatar-menu";
-import { NotificationButton } from "./notification-button";
 import { SyncStatusBadge } from "@/components/pwa/sync-status-badge";
 import { cn } from "@/lib/utils";
 
@@ -41,10 +40,9 @@ export function Header({ className, ...props }: HeaderProps) {
         </div>
       </div>
 
-      {/* Right Tools (Sync status badge + Notifications + User avatar) */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      {/* Right Tools (Sync status badge + User avatar) */}
+      <div className="flex items-center gap-2.5 sm:gap-3">
         <SyncStatusBadge />
-        <NotificationButton hasUnread={false} />
         <UserAvatarMenu />
       </div>
     </header>
