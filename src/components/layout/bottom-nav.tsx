@@ -21,7 +21,7 @@ export function BottomNav({ className, ...props }: BottomNavProps) {
     >
       <nav
         className={cn(
-          "pointer-events-auto flex items-center justify-around w-full max-w-sm h-[52px] px-1.5 rounded-full border border-border/40 dark:border-white/10 bg-background/80 backdrop-blur-xl shadow-[0_8px_20px_-4px_rgba(0,0,0,0.08),0_2px_6px_-1px_rgba(0,0,0,0.04)] dark:shadow-[0_8px_20px_-4px_rgba(0,0,0,0.4),0_2px_6px_-1px_rgba(0,0,0,0.2)] transition-all duration-200",
+          "pointer-events-auto flex items-center justify-around w-full max-w-sm h-[52px] px-2 rounded-full border border-border/40 dark:border-white/10 bg-background/80 backdrop-blur-xl shadow-[0_8px_20px_-4px_rgba(0,0,0,0.08),0_2px_6px_-1px_rgba(0,0,0,0.04)] dark:shadow-[0_8px_20px_-4px_rgba(0,0,0,0.4),0_2px_6px_-1px_rgba(0,0,0,0.2)]",
           className
         )}
         {...props}
@@ -37,29 +37,25 @@ export function BottomNav({ className, ...props }: BottomNavProps) {
             <Link
               key={item.id}
               href={item.href}
-              className="flex flex-1 flex-col items-center justify-center py-0.5 text-center cursor-pointer select-none transition-all duration-200 ease-out active:scale-95"
+              className="flex flex-1 flex-col items-center justify-center gap-[3px] py-1 text-center cursor-pointer select-none transition-all duration-200 ease-out active:scale-95"
             >
-              <div
+              {/* Icon only — no background, no shape */}
+              <Icon
                 className={cn(
-                  "flex h-[30px] w-[30px] items-center justify-center rounded-full transition-all duration-200",
+                  "transition-all duration-200",
                   isActive
-                    ? "bg-gradient-to-b from-primary/20 via-primary/12 to-primary/5 dark:from-primary/30 dark:via-primary/20 dark:to-primary/10 ring-1 ring-primary/25 shadow-xs shadow-primary/15 text-primary scale-105"
-                    : "bg-transparent text-muted-foreground hover:text-foreground"
+                    ? "h-[22px] w-[22px] text-primary stroke-[2.3] scale-105"
+                    : "h-[19px] w-[19px] text-foreground/25 stroke-[1.7]"
                 )}
-              >
-                <Icon
-                  className={cn(
-                    "transition-all duration-200",
-                    isActive
-                      ? "h-[22px] w-[22px] text-primary stroke-[2.2]"
-                      : "h-5 w-5 text-muted-foreground/80"
-                  )}
-                />
-              </div>
+              />
+
+              {/* Label */}
               <span
                 className={cn(
-                  "text-[10px] leading-none tracking-tight transition-colors duration-200 mt-0.5",
-                  isActive ? "text-primary font-semibold" : "text-muted-foreground/75 font-medium"
+                  "text-[10px] leading-none tracking-tight transition-all duration-200",
+                  isActive
+                    ? "text-primary font-semibold"
+                    : "text-foreground/25 font-medium"
                 )}
               >
                 {item.label}
