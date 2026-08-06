@@ -60,7 +60,7 @@ export function UserAvatarMenu() {
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-label="User Account Menu"
-        className="h-9 w-9 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center overflow-hidden hover:border-primary/50 transition-all cursor-pointer ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-9 w-9 rounded-full bg-primary/10 border border-primary/25 shadow-xs ring-2 ring-primary/10 hover:ring-primary/30 flex items-center justify-center overflow-hidden transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {userAvatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
