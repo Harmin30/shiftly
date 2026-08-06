@@ -4,7 +4,6 @@ const STATIC_CACHE_NAME = 'shiftly-static-v2';
 const DATA_CACHE_NAME = 'shiftly-data-v2';
 
 const PRECACHE_ASSETS = [
-  '/',
   '/offline',
   '/manifest.json',
   '/icons/icon-192x192.png',
@@ -106,23 +105,49 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. HTML Page Navigations -> Network First, Fallback to Cache, then /offline
+  // 4. HTML Page Navigations -> Network First with 400ms Timeout & Cached App Shell Fallback
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
-        .then((networkResponse) => {
-          if (networkResponse.status === 200) {
-            const responseToCache = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, responseToCache));
+      new Promise((resolve) => {
+        let isSettled = false;
+
+        const timeoutId = setTimeout(() => {
+          if (!isSettled) {
+            caches.match(request).then((cachedResponse) => {
+              if (cachedResponse && !isSettled) {
+                isSettled = true;
+                resolve(cachedResponse);
+              }
+            });
           }
-          return networkResponse;
-        })
-        .catch(() => {
-          return caches.match(request).then((cachedResponse) => {
-            if (cachedResponse) return cachedResponse;
-            return caches.match('/offline');
+        }, 400);
+
+        fetch(request)
+          .then((networkResponse) => {
+            if (networkResponse.status === 200) {
+              const responseToCache = networkResponse.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, responseToCache));
+            }
+            if (!isSettled) {
+              isSettled = true;
+              clearTimeout(timeoutId);
+              resolve(networkResponse);
+            }
+          })
+          .catch(() => {
+            if (!isSettled) {
+              isSettled = true;
+              clearTimeout(timeoutId);
+              caches.match(request).then((cachedResponse) => {
+                if (cachedResponse) {
+                  resolve(cachedResponse);
+                } else {
+                  caches.match('/offline').then((offlineResponse) => resolve(offlineResponse));
+                }
+              });
+            }
           });
-        })
+      })
     );
     return;
   }
