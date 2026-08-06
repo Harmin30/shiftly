@@ -3,7 +3,6 @@
 import type { HTMLAttributes } from "react";
 import { Clock } from "lucide-react";
 import { useAppShell } from "./app-shell-provider";
-import { GlobalSearch } from "./global-search";
 import { UserAvatarMenu } from "./user-avatar-menu";
 import { SyncStatusBadge } from "@/components/pwa/sync-status-badge";
 import { cn } from "@/lib/utils";
@@ -39,11 +38,6 @@ export function Header({ className, ...props }: HeaderProps) {
             v2.0
           </span>
         </div>
-      </div>
-
-      {/* Center Search (Desktop) */}
-      <div className="hidden sm:flex flex-1 max-w-md mx-6">
-        <GlobalSearch placeholder="Search shifts, hospitals, notes..." />
       </div>
 
       {/* Right Tools (Sync status badge + user avatar) */}
