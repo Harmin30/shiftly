@@ -1,11 +1,10 @@
-// Shiftly v2 Production Service Worker with Native Push & Navigation Routing
-const CACHE_NAME = 'shiftly-v2-cache-v2';
-const STATIC_CACHE_NAME = 'shiftly-static-v2';
-const DATA_CACHE_NAME = 'shiftly-data-v2';
+// Shiftly v3 Production Service Worker with Native Push & Navigation Routing
+const CACHE_NAME = 'shiftly-v3-cache-v3';
+const STATIC_CACHE_NAME = 'shiftly-static-v3';
+const DATA_CACHE_NAME = 'shiftly-data-v3';
 
+// Pre-cache ONLY immutable static assets (never dynamic/authenticated routes like /home or /login)
 const PRECACHE_ASSETS = [
-  '/home',
-  '/login',
   '/offline',
   '/manifest.json',
   '/icons/icon-192x192.png',
@@ -15,13 +14,49 @@ const PRECACHE_ASSETS = [
   '/favicon-16x16.png'
 ];
 
-// Install Event - Pre-cache Core App Shell & Offline Page
+// Helper to strictly validate successful non-redirected 200 OK HTML/resource responses
+function isValid200Response(response) {
+  return (
+    !!response &&
+    response.ok === true &&
+    response.status === 200 &&
+    response.redirected === false &&
+    (response.type === 'basic' || response.type === 'default')
+  );
+}
+
+// Helper to get a valid, non-redirected 200 OK cached fallback for navigation
+async function getValidCachedNavigationResponse(request) {
+  const keysToTry = [request, '/offline'];
+  for (const key of keysToTry) {
+    try {
+      const cached = await caches.match(key);
+      if (isValid200Response(cached)) {
+        return cached;
+      }
+    } catch {
+      // ignore lookup error
+    }
+  }
+  return null;
+}
+
+// Install Event - Pre-cache Core Static Assets Only
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(STATIC_CACHE_NAME).then((cache) => {
-      return cache.addAll(PRECACHE_ASSETS).catch((err) => {
-        console.warn('SW Precache warning:', err);
-      });
+    caches.open(STATIC_CACHE_NAME).then(async (cache) => {
+      await Promise.all(
+        PRECACHE_ASSETS.map(async (asset) => {
+          try {
+            const response = await fetch(asset, { cache: 'no-cache' });
+            if (isValid200Response(response)) {
+              await cache.put(asset, response);
+            }
+          } catch (err) {
+            console.warn('[SW Precache] Skip failed asset:', asset, err);
+          }
+        })
+      );
     })
   );
   self.skipWaiting();
@@ -68,10 +103,10 @@ self.addEventListener('fetch', (event) => {
   ) {
     event.respondWith(
       caches.match(request).then((cachedResponse) => {
-        if (cachedResponse) {
+        if (isValid200Response(cachedResponse)) {
           fetch(request)
             .then((networkResponse) => {
-              if (networkResponse.status === 200) {
+              if (isValid200Response(networkResponse)) {
                 caches.open(STATIC_CACHE_NAME).then((cache) => cache.put(request, networkResponse));
               }
             })
@@ -80,7 +115,7 @@ self.addEventListener('fetch', (event) => {
         }
 
         return fetch(request).then((networkResponse) => {
-          if (networkResponse.status === 200) {
+          if (isValid200Response(networkResponse)) {
             const responseToCache = networkResponse.clone();
             caches.open(STATIC_CACHE_NAME).then((cache) => cache.put(request, responseToCache));
           }
@@ -96,7 +131,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((networkResponse) => {
-          if (networkResponse.status === 200) {
+          if (isValid200Response(networkResponse)) {
             const responseToCache = networkResponse.clone();
             caches.open(DATA_CACHE_NAME).then((cache) => cache.put(request, responseToCache));
           }
@@ -107,7 +142,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. HTML Page Navigations -> Network First with 300ms Timeout & Cached App Shell Fallback
+  // 4. HTML Page Navigations -> Network First with 300ms Timeout & Cached HTML/Offline Fallback
   if (request.mode === 'navigate') {
     event.respondWith(
       new Promise((resolve) => {
@@ -115,24 +150,10 @@ self.addEventListener('fetch', (event) => {
 
         const timeoutId = setTimeout(() => {
           if (!isSettled) {
-            caches.match(request).then((cachedResponse) => {
-              if (cachedResponse && !isSettled) {
+            getValidCachedNavigationResponse(request).then((cachedFallback) => {
+              if (cachedFallback && !isSettled) {
                 isSettled = true;
-                resolve(cachedResponse);
-              } else if (!isSettled) {
-                caches.match('/home').then((homeFallback) => {
-                  if (homeFallback && !isSettled) {
-                    isSettled = true;
-                    resolve(homeFallback);
-                  } else if (!isSettled) {
-                    caches.match('/offline').then((offlineFallback) => {
-                      if (offlineFallback && !isSettled) {
-                        isSettled = true;
-                        resolve(offlineFallback);
-                      }
-                    });
-                  }
-                });
+                resolve(cachedFallback);
               }
             });
           }
@@ -140,13 +161,15 @@ self.addEventListener('fetch', (event) => {
 
         fetch(request)
           .then((networkResponse) => {
-            if (networkResponse.status === 200) {
+            // Only cache valid un-redirected 200 OK responses
+            if (isValid200Response(networkResponse)) {
               const responseToCache = networkResponse.clone();
               caches.open(CACHE_NAME).then((cache) => cache.put(request, responseToCache));
             }
             if (!isSettled) {
               isSettled = true;
               clearTimeout(timeoutId);
+              // Resolve networkResponse as-is (lets browser handle redirects natively)
               resolve(networkResponse);
             }
           })
@@ -154,17 +177,9 @@ self.addEventListener('fetch', (event) => {
             if (!isSettled) {
               isSettled = true;
               clearTimeout(timeoutId);
-              caches.match(request).then((cachedResponse) => {
-                if (cachedResponse) {
-                  resolve(cachedResponse);
-                } else {
-                  caches.match('/home').then((homeFallback) => {
-                    if (homeFallback) {
-                      resolve(homeFallback);
-                    } else {
-                      caches.match('/offline').then((offlineResponse) => resolve(offlineResponse));
-                    }
-                  });
+              getValidCachedNavigationResponse(request).then((cachedFallback) => {
+                if (cachedFallback) {
+                  resolve(cachedFallback);
                 }
               });
             }
