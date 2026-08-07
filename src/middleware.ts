@@ -36,6 +36,6 @@ export default auth((req) => {
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|favicon.ico|sw.js|manifest.json|offline|icons/.*).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|sw.js|manifest.json|manifest.webmanifest|offline|icons/.*|apple-touch-icon.*).*)",
   ],
 };

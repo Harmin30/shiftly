@@ -140,11 +140,11 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
 
   // Deferred Background Cloud Sync (local hydration handled by useState lazy initializer above)
   useEffect(() => {
-    StartupLogger.markProfileLoaded();
-    StartupLogger.markShiftsLoaded();
+    StartupLogger.markLocalDataRestored();
 
     // Background Sync helper
     const syncFromCloud = async () => {
+      StartupLogger.markBackgroundSyncStarted();
       try {
         if (typeof navigator !== "undefined" && !navigator.onLine) {
           setSyncStatus("offline");

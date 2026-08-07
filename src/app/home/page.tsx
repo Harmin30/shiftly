@@ -66,10 +66,10 @@ export default function HomePage() {
   const [isPreviousBannerDismissed, setIsPreviousBannerDismissed] = useState<boolean>(false);
   const [isTransferDialogOpen, setIsTransferDialogOpen] = useState<boolean>(false);
 
-  // Mark First UI Rendered & Interactive milestones
+  // Mark Home Rendered & Interactive milestones
   useEffect(() => {
     if (mounted && isHydrated) {
-      StartupLogger.markFirstUiRendered();
+      StartupLogger.markHomeRendered();
       StartupLogger.markInteractive();
     }
   }, [mounted, isHydrated]);

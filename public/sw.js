@@ -4,6 +4,8 @@ const STATIC_CACHE_NAME = 'shiftly-static-v2';
 const DATA_CACHE_NAME = 'shiftly-data-v2';
 
 const PRECACHE_ASSETS = [
+  '/home',
+  '/login',
   '/offline',
   '/manifest.json',
   '/icons/icon-192x192.png',
@@ -105,7 +107,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. HTML Page Navigations -> Network First with 400ms Timeout & Cached App Shell Fallback
+  // 4. HTML Page Navigations -> Network First with 300ms Timeout & Cached App Shell Fallback
   if (request.mode === 'navigate') {
     event.respondWith(
       new Promise((resolve) => {
@@ -117,10 +119,24 @@ self.addEventListener('fetch', (event) => {
               if (cachedResponse && !isSettled) {
                 isSettled = true;
                 resolve(cachedResponse);
+              } else if (!isSettled) {
+                caches.match('/home').then((homeFallback) => {
+                  if (homeFallback && !isSettled) {
+                    isSettled = true;
+                    resolve(homeFallback);
+                  } else if (!isSettled) {
+                    caches.match('/offline').then((offlineFallback) => {
+                      if (offlineFallback && !isSettled) {
+                        isSettled = true;
+                        resolve(offlineFallback);
+                      }
+                    });
+                  }
+                });
               }
             });
           }
-        }, 400);
+        }, 300);
 
         fetch(request)
           .then((networkResponse) => {
@@ -142,7 +158,13 @@ self.addEventListener('fetch', (event) => {
                 if (cachedResponse) {
                   resolve(cachedResponse);
                 } else {
-                  caches.match('/offline').then((offlineResponse) => resolve(offlineResponse));
+                  caches.match('/home').then((homeFallback) => {
+                    if (homeFallback) {
+                      resolve(homeFallback);
+                    } else {
+                      caches.match('/offline').then((offlineResponse) => resolve(offlineResponse));
+                    }
+                  });
                 }
               });
             }

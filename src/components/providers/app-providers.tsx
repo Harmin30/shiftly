@@ -15,6 +15,8 @@ interface AppProvidersProps {
 }
 
 export function AppProviders({ children }: AppProvidersProps) {
+  StartupLogger.markReactMounted();
+
   useEffect(() => {
     StartupLogger.markProvidersReady();
   }, []);
