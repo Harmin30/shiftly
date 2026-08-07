@@ -146,11 +146,9 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
     const syncFromCloud = async () => {
       StartupLogger.markBackgroundSyncStarted();
       try {
-        if (typeof navigator !== "undefined" && !navigator.onLine) {
-          setSyncStatus("offline");
-          return;
-        }
-
+        // Do NOT check navigator.onLine here — it is unreliable during cold start
+        // (iOS/Android can report false before the OS network stack is ready).
+        // The reliable "offline" window event (below) handles that transition.
         setSyncStatus("updating");
 
         const [prefsRes, shiftsRes, leavesRes] = await Promise.all([
@@ -160,11 +158,10 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
         ]);
 
         if (!prefsRes.success || !shiftsRes.success || !leavesRes.success) {
-          if (typeof navigator !== "undefined" && !navigator.onLine) {
-            setSyncStatus("offline");
-          } else {
-            markError();
-          }
+          // Treat sync failures as errors, not offline — navigator.onLine is
+          // unreliable at startup. The OS "offline" event will correctly set
+          // the offline state if the device is genuinely disconnected.
+          markError();
           return;
         }
 
@@ -245,11 +242,11 @@ export function WorkJournalProvider({ children }: { children: ReactNode }) {
         markSynced();
       } catch (err) {
         console.warn("Neon DB sync failed:", err);
-        if (typeof navigator !== "undefined" && !navigator.onLine) {
-          setSyncStatus("offline");
-        } else {
-          markError();
-        }
+        // Treat network errors during sync as errors, not offline — avoids
+        // false "offline" state during cold start when navigator.onLine may
+        // not yet reflect actual connectivity. The OS "offline" event handles
+        // genuine disconnection transitions reliably.
+        markError();
       } finally {
         setIsInitialSyncComplete(true);
       }

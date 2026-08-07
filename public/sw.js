@@ -14,6 +14,27 @@ const PRECACHE_ASSETS = [
   '/favicon-16x16.png'
 ];
 
+// ─── Cold Start Grace Period ──────────────────────────────────────────────────
+// On iOS/Android cold start, the OS network stack can take 400–1500ms to
+// re-initialize before fetch requests succeed. We track the SW activation
+// timestamp and treat the first STARTUP_GRACE_PERIOD_MS as a "startup window"
+// where we apply more lenient timeouts and NEVER serve the /offline page.
+//
+// Rationale: 300ms was the old timeout — too short for cold start. The user
+// was online but the network fetch hadn't resolved yet, so the SW was serving
+// the cached /offline page as a navigation fallback, causing false offline UI.
+const STARTUP_GRACE_PERIOD_MS = 12_000; // 12s covers even the slowest cold starts
+const NAV_TIMEOUT_COLD_MS     =  8_000; // long timeout during grace period
+const NAV_TIMEOUT_WARM_MS     =  3_000; // shorter timeout for warm navigations
+
+// Tracks when the SW last took control of clients (set in activate event)
+let swActivatedAt = Date.now();
+
+function isInStartupGracePeriod() {
+  return (Date.now() - swActivatedAt) < STARTUP_GRACE_PERIOD_MS;
+}
+// ─────────────────────────────────────────────────────────────────────────────
+
 // Helper to strictly validate successful non-redirected 200 OK HTML/resource responses
 function isValid200Response(response) {
   return (
@@ -25,9 +46,11 @@ function isValid200Response(response) {
   );
 }
 
-// Helper to get a valid, non-redirected 200 OK cached fallback for navigation
-async function getValidCachedNavigationResponse(request) {
-  const keysToTry = [request, '/offline'];
+// Helper to get a valid, non-redirected 200 OK cached fallback for navigation.
+// When skipOfflinePage is true (during startup grace period), /offline is NOT
+// included as a fallback key — preventing false "offline" navigation on cold start.
+async function getValidCachedNavigationResponse(request, skipOfflinePage) {
+  const keysToTry = skipOfflinePage ? [request] : [request, '/offline'];
   for (const key of keysToTry) {
     try {
       const cached = await caches.match(key);
@@ -64,6 +87,10 @@ self.addEventListener('install', (event) => {
 
 // Activate Event - Clean Up Stale Caches
 self.addEventListener('activate', (event) => {
+  // Reset the activation timestamp so the grace period starts fresh every time
+  // the SW takes control of clients (first install and after updates).
+  swActivatedAt = Date.now();
+
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
@@ -142,22 +169,41 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. HTML Page Navigations -> Network First with 300ms Timeout & Cached HTML/Offline Fallback
+  // 4. HTML Page Navigations -> Network First with Adaptive Timeout & Cached Fallback
+  //
+  // COLD START SAFETY: During the startup grace period (first ~12s after SW
+  // activation), we:
+  //   a) Use a longer network timeout (8s vs 3s) to allow the OS network stack
+  //      to fully initialize on iOS/Android cold launch.
+  //   b) NEVER serve /offline as a fallback — the device is likely online but
+  //      the network hasn't stabilized yet. We either wait for the network
+  //      or serve a valid cached page (app shell), but NOT /offline.
+  //
+  // After the grace period, the shorter 3s timeout applies and /offline can be
+  // served as a genuine last-resort fallback when confirmed offline.
   if (request.mode === 'navigate') {
+    const coldStart = isInStartupGracePeriod();
+    const navTimeout = coldStart ? NAV_TIMEOUT_COLD_MS : NAV_TIMEOUT_WARM_MS;
+
     event.respondWith(
       new Promise((resolve) => {
         let isSettled = false;
 
         const timeoutId = setTimeout(() => {
           if (!isSettled) {
-            getValidCachedNavigationResponse(request).then((cachedFallback) => {
+            // skipOfflinePage=coldStart: during startup, skip /offline fallback
+            // to prevent false offline navigation on a slow-starting-but-online device.
+            getValidCachedNavigationResponse(request, coldStart).then((cachedFallback) => {
               if (cachedFallback && !isSettled) {
                 isSettled = true;
                 resolve(cachedFallback);
               }
+              // If no cached fallback found during cold start, the promise stays
+              // pending — we keep waiting for the network fetch below to resolve.
+              // Better to keep waiting than to show a false offline page.
             });
           }
-        }, 300);
+        }, navTimeout);
 
         fetch(request)
           .then((networkResponse) => {
@@ -177,7 +223,10 @@ self.addEventListener('fetch', (event) => {
             if (!isSettled) {
               isSettled = true;
               clearTimeout(timeoutId);
-              getValidCachedNavigationResponse(request).then((cachedFallback) => {
+              // On network error: same rule — skip /offline during cold start grace period.
+              // If genuinely offline with no cached page during cold start, the browser
+              // shows its own error UI — preferable to a false offline page.
+              getValidCachedNavigationResponse(request, coldStart).then((cachedFallback) => {
                 if (cachedFallback) {
                   resolve(cachedFallback);
                 }
