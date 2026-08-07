@@ -23,6 +23,7 @@ import {
   formatDateKey,
 } from "@/features/calendar/utils/calendar-utils";
 import { sortShiftsByDisplayPriority } from "@/features/shifts/utils/shift-ordering";
+import { useMounted } from "@/hooks/use-mounted";
 import { LeaveDialog } from "@/features/leave/components";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -31,11 +32,14 @@ import { Trash2, CheckSquare, Square, X, ChevronLeft, ChevronRight } from "lucid
 const ITEMS_PER_PAGE = 5;
 
 function CalendarContent() {
+  const mounted = useMounted();
   const searchParams = useSearchParams();
   const dateParam = searchParams.get("date");
 
-  const { data, addShift, updateShift, deleteShift, addLeave, updateLeave, deleteLeave } = useWorkJournalStore();
+  const { data, isHydrated, addShift, updateShift, deleteShift, addLeave, updateLeave, deleteLeave } = useWorkJournalStore();
   const { toast } = useToast();
+
+  const isClientReady = mounted && isHydrated;
 
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [selectedDateString, setSelectedDateString] = useState<string>(
@@ -370,8 +374,8 @@ function CalendarContent() {
           currentDate={currentDate}
           selectedDateString={selectedDateString}
           isCollapsed={isCollapsed}
-          shifts={data.shifts}
-          leaves={data.leaves}
+          shifts={isClientReady ? data.shifts : []}
+          leaves={isClientReady ? data.leaves : []}
           onSelectDay={handleSelectDay}
           onToggleCollapse={() => setIsCollapsed((prev) => !prev)}
           onStepWeek={handleStepWeek}

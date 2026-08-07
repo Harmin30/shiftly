@@ -28,21 +28,26 @@ import {
   type TimeRange,
   type MonthlyStats,
 } from "@/features/activity/utils/activity-utils";
+import { useMounted } from "@/hooks/use-mounted";
 
 export default function ActivityPage() {
-  const { data, updateShift, deleteShift } = useWorkJournalStore();
+  const mounted = useMounted();
+  const { data, isHydrated, updateShift, deleteShift } = useWorkJournalStore();
   const { toast } = useToast();
+  const isClientReady = mounted && isHydrated;
 
   const [timeRange, setTimeRange] = useState<TimeRange>("month");
   const [targetMonthDate, setTargetMonthDate] = useState<Date>(new Date());
   
-  // Custom date range state (defaults to last 30 days, computed via lazy initializer)
-  const [customStartDate, setCustomStartDate] = useState<string>(
-    () => new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]
-  );
-  const [customEndDate, setCustomEndDate] = useState<string>(
-    () => new Date().toISOString().split("T")[0]
-  );
+  // Custom date range state
+  const [customStartDate, setCustomStartDate] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    return new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+  });
+  const [customEndDate, setCustomEndDate] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    return new Date().toISOString().split("T")[0];
+  });
 
   // Drill-Down Sheet Modal States
   const [isShiftHistoryOpen, setIsShiftHistoryOpen] = useState<boolean>(false);
@@ -72,11 +77,11 @@ export default function ActivityPage() {
 
   const analytics = useMemo(() => {
     return buildAnalytics({
-      shifts: data.shifts,
+      shifts: isClientReady ? data.shifts : [],
       period: selectedPeriod,
       selectedDayIso,
     });
-  }, [data.shifts, selectedPeriod, selectedDayIso]);
+  }, [data.shifts, selectedPeriod, isClientReady, selectedDayIso]);
 
   const monthlyStats = useMemo<MonthlyStats>(() => ({
     monthLabel: analytics.periodLabel,

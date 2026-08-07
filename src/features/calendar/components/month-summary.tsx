@@ -28,17 +28,17 @@ export function MonthSummary({ year, month, shifts, leaves }: MonthSummaryProps)
     <div className="flex items-center justify-around px-3 py-2 rounded-2xl bg-muted/40 border border-border/40 text-xs font-semibold text-foreground">
       <div className="flex items-center gap-1.5">
         <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        <span>{completedCount} Completed</span>
+        <span suppressHydrationWarning>{completedCount} Completed</span>
       </div>
       <div className="h-3 w-px bg-border/60" />
       <div className="flex items-center gap-1.5">
         <span className="h-2 w-2 rounded-full bg-sky-500" />
-        <span>{scheduledCount} Scheduled</span>
+        <span suppressHydrationWarning>{scheduledCount} Scheduled</span>
       </div>
       <div className="h-3 w-px bg-border/60" />
       <div className="flex items-center gap-1.5">
         <span className="h-2 w-2 rounded-full bg-purple-500" />
-        <span>{leaveCount} Leave</span>
+        <span suppressHydrationWarning>{leaveCount} Leave</span>
       </div>
     </div>
   );
