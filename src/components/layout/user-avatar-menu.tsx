@@ -12,6 +12,7 @@ export function UserAvatarMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [imageError, setImageError] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const userName = session?.user?.name || "Doctor";
@@ -23,6 +24,13 @@ export function UserAvatarMenu() {
     .join("")
     .substring(0, 2)
     .toUpperCase();
+
+  const [prevAvatarUrl, setPrevAvatarUrl] = useState(userAvatarUrl);
+  if (userAvatarUrl !== prevAvatarUrl) {
+    setPrevAvatarUrl(userAvatarUrl);
+    setImageError(false);
+  }
+
 
   // Close on outside click or Esc key
   useEffect(() => {
@@ -62,11 +70,13 @@ export function UserAvatarMenu() {
         aria-label="User Account Menu"
         className="h-9 w-9 rounded-full bg-primary/10 border border-primary/25 shadow-xs ring-2 ring-primary/10 hover:ring-primary/30 flex items-center justify-center overflow-hidden transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {userAvatarUrl ? (
+        {userAvatarUrl && !imageError ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={userAvatarUrl}
             alt={userName}
+            referrerPolicy="no-referrer"
+            onError={() => setImageError(true)}
             className="h-full w-full object-cover"
           />
         ) : (
@@ -80,11 +90,13 @@ export function UserAvatarMenu() {
           {/* Header Card inside Dropdown */}
           <div className="p-2.5 rounded-xl bg-muted/40 space-y-1">
             <div className="flex items-center gap-2.5">
-              {userAvatarUrl ? (
+              {userAvatarUrl && !imageError ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={userAvatarUrl}
                   alt={userName}
+                  referrerPolicy="no-referrer"
+                  onError={() => setImageError(true)}
                   className="h-9 w-9 rounded-full object-cover border border-primary/20 shrink-0"
                 />
               ) : (
@@ -92,6 +104,7 @@ export function UserAvatarMenu() {
                   {userInitials}
                 </div>
               )}
+
               <div className="min-w-0 flex-1">
                 <h4 className="text-xs font-bold text-foreground truncate">{userName}</h4>
                 <p className="text-[11px] font-medium text-muted-foreground truncate">{userEmail}</p>

@@ -1,24 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Clock, Sparkles } from "lucide-react";
 import { useWorkJournalStore } from "@/lib/store";
-import { cn } from "@/lib/utils";
-
 import { StartupLogger } from "@/lib/utils/startup-logger";
 
 const INACTIVITY_THRESHOLD_MS = 3 * 60 * 1000; // 3 minutes
 const LAST_ACTIVE_KEY = "shiftly_last_active_time";
-
-/**
- * Grace period before mounting the startup loader overlay.
- * If hydration completes within this window, the loader never appears.
- * This eliminates the brief flash on fast devices while preserving
- * the branded loader experience on slower startups.
- */
-const LOADER_THRESHOLD_MS = 220;
+const MIN_COLD_START_DURATION_MS = 1000; // Controlled cold-start presentation
+const SAFETY_TIMEOUT_MS = 15_000; // 15s timeout before showing manual retry state
 
 /**
  * Robust browser check to detect simple reloads (Cmd+R, F5, Dev Fast Refresh)
@@ -59,6 +50,20 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
 
   const isUnauthenticated = sessionStatus === "unauthenticated";
   const isLoginPage = pathname === "/login";
+  const isReady = isHydrated || isUnauthenticated || isLoginPage;
+
+  const [isColdStart] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return !checkIsReloadOrRecentActivity();
+  });
+
+  const mountTimeRef = useRef<number>(0);
+  const dismissedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    mountTimeRef.current = Date.now();
+  }, []);
+
 
   // Mark Auth restored timing
   useEffect(() => {
@@ -66,40 +71,6 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
       StartupLogger.markAuthRestored();
     }
   }, [sessionStatus]);
-
-  // Bypassed by default for simple reloads / recent activity; activated for cold launch
-  const [isColdStart] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    return !checkIsReloadOrRecentActivity();
-  });
-
-  // --- Hysteresis Guard State ---
-  // The loader is NOT mounted immediately. Instead, a threshold timer runs.
-  // If hydration wins the race, the loader never mounts (no flash).
-  // If the timer fires first, the loader fades in for the slow-startup path.
-  const [shouldShowLoader, setShouldShowLoader] = useState<boolean>(false);
-  const [isFadingIn, setIsFadingIn] = useState<boolean>(false);
-  const [isDismissed, setIsDismissed] = useState<boolean>(() => {
-    if (typeof window === "undefined") return true;
-    return checkIsReloadOrRecentActivity();
-  });
-
-  const thresholdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Ref tracks latest readiness so the threshold timer callback can check it
-  const isReadyRef = useRef<boolean>(false);
-
-  // Compute readiness during render for derived states
-  const isReady = isHydrated || isUnauthenticated || isLoginPage;
-
-  // Sync the ref in an effect — the timer callback reads it asynchronously
-  useEffect(() => {
-    isReadyRef.current = isReady;
-  }, [isReady]);
-
-  // Derived states — no effects needed for these
-  const showOverlay = isColdStart && shouldShowLoader && !isDismissed;
-  const isFadingOut = showOverlay && isReady;
 
   // 1. Cold-start activity tracking
   useEffect(() => {
@@ -126,92 +97,59 @@ export function StartupLoader({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // 2. Cancelable Threshold Timer: Only mount the loader if hydration takes too long
+  // 2. Orchestrate HTML Loader Shell dismissal & cold/warm behavior
   useEffect(() => {
-    if (!isColdStart || isDismissed) return;
+    if (typeof window === "undefined") return;
+    const loaderEl = document.getElementById("shiftly-initial-loader");
+    if (!loaderEl) return;
 
-    thresholdTimerRef.current = setTimeout(() => {
-      thresholdTimerRef.current = null;
-      // If readiness arrived before the timer, skip mounting the loader entirely
-      if (isReadyRef.current) return;
-      // Hydration didn't complete in time — mount and fade in the loader
-      setShouldShowLoader(true);
-      // Start invisible, then fade in on next frame for smooth entrance
-      requestAnimationFrame(() => {
-        setIsFadingIn(true);
-      });
-    }, LOADER_THRESHOLD_MS);
+    // Warm start: Immediately hide the loader shell to prevent splash re-runs
+    if (!isColdStart) {
+      loaderEl.style.display = "none";
+      dismissedRef.current = true;
+      return;
+    }
 
-    return () => {
-      if (thresholdTimerRef.current) {
-        clearTimeout(thresholdTimerRef.current);
-        thresholdTimerRef.current = null;
+    // Cold start safety timeout: If app takes >15s to become ready, show retry button
+    const safetyTimer = setTimeout(() => {
+      if (!dismissedRef.current && !isReady) {
+        const statusEl = document.getElementById("shiftly-status-text");
+        const retryEl = document.getElementById("shiftly-retry-container");
+        const retryBtn = document.getElementById("shiftly-retry-btn");
+        if (statusEl) statusEl.textContent = "Taking longer than expected...";
+        if (retryEl) retryEl.style.display = "block";
+        if (retryBtn) retryBtn.onclick = () => window.location.reload();
       }
-    };
-  }, [isColdStart, isDismissed]);
+    }, SAFETY_TIMEOUT_MS);
 
-  // 3. Fade-out completion: once readiness triggers fade-out, dismiss after the CSS transition
+
+    return () => clearTimeout(safetyTimer);
+  }, [isColdStart, isReady]);
+
+  // 3. Smooth transition out when application is ready
   useEffect(() => {
-    if (!isFadingOut) return;
-    const fadeTimer = setTimeout(() => setIsDismissed(true), 300);
-    return () => clearTimeout(fadeTimer);
-  }, [isFadingOut]);
+    if (typeof window === "undefined" || !isColdStart || dismissedRef.current) return;
 
-  return (
-    <>
-      {children}
+    if (isReady) {
+      const elapsed = Date.now() - mountTimeRef.current;
+      const remainingDelay = Math.max(0, MIN_COLD_START_DURATION_MS - elapsed);
 
-      {showOverlay && (
-        <div
-          className={cn(
-            "fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-slate-950 text-white p-6 transition-all duration-300 ease-out select-none",
-            isFadingOut
-              ? "opacity-0 scale-105 pointer-events-none"
-              : isFadingIn
-                ? "opacity-100 scale-100"
-                : "opacity-0 scale-100"
-          )}
-          style={{
-            paddingTop: "calc(1.5rem + var(--sat))",
-            paddingBottom: "calc(1.5rem + var(--sab))",
-          }}
-        >
-          {/* Ambient glow */}
-          <div className="absolute h-72 w-72 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none animate-pulse" />
+      const dismissTimer = setTimeout(() => {
+        const loaderEl = document.getElementById("shiftly-initial-loader");
+        if (loaderEl) {
+          loaderEl.classList.add("loader-hidden");
+          setTimeout(() => {
+            loaderEl.style.display = "none";
+            dismissedRef.current = true;
+          }, 300);
+        }
+      }, remainingDelay);
 
-          <div className="relative z-10 flex flex-col items-center space-y-6 text-center">
-            {/* Brand logo */}
-            <div className="relative flex items-center justify-center h-20 w-20 rounded-3xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-indigo-600 p-0.5 shadow-xl shadow-cyan-500/20">
-              <div className="h-full w-full rounded-[22px] bg-slate-950 flex items-center justify-center">
-                <Clock className="h-10 w-10 text-cyan-400 animate-spin-slow" />
-              </div>
-            </div>
+      return () => clearTimeout(dismissTimer);
+    }
+  }, [isColdStart, isReady]);
 
-            {/* Wordmark */}
-            <div className="space-y-1">
-              <h1 className="text-3xl font-black tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent font-mono">
-                Shiftly
-              </h1>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-cyan-400/90">
-                Workforce OS
-              </p>
-            </div>
-
-            {/* Stage status */}
-            <div className="pt-4 flex flex-col items-center space-y-2">
-              <div className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-900/90 border border-slate-800 text-xs font-mono text-slate-300 shadow-inner">
-                <Sparkles className="h-3.5 w-3.5 text-cyan-400 animate-pulse shrink-0" />
-                <span>Launching...</span>
-              </div>
-
-              <div className="w-40 h-1 bg-slate-800/80 rounded-full overflow-hidden mt-2">
-                <div className="h-full bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-500 rounded-full animate-pulse w-full" />
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
-  );
+  return <>{children}</>;
 }
+
 

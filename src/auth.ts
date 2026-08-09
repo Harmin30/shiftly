@@ -16,11 +16,20 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     signIn: "/login",
   },
   callbacks: {
+    jwt({ token, user }) {
+      if (user) {
+        if (user.id) token.sub = user.id;
+        if (user.image) token.picture = user.image;
+      }
+      return token;
+    },
     session({ session, token }) {
-      if (session.user && token.sub) {
-        session.user.id = token.sub;
+      if (session.user) {
+        if (token.sub) session.user.id = token.sub;
+        if (token.picture) session.user.image = token.picture;
       }
       return session;
     },
   },
 });
+
