@@ -1,7 +1,8 @@
 // Shiftly v3 Production Service Worker with Native Push & Navigation Routing
-const CACHE_NAME = 'shiftly-v3-cache-v3';
-const STATIC_CACHE_NAME = 'shiftly-static-v3';
-const DATA_CACHE_NAME = 'shiftly-data-v3';
+const CACHE_NAME = 'shiftly-v3-cache-v4';
+const STATIC_CACHE_NAME = 'shiftly-static-v4';
+const DATA_CACHE_NAME = 'shiftly-data-v4';
+
 
 // Pre-cache ONLY immutable static assets (never dynamic/authenticated routes like /home or /login)
 const PRECACHE_ASSETS = [
@@ -11,8 +12,22 @@ const PRECACHE_ASSETS = [
   '/icons/icon-512x512.png',
   '/icons/apple-touch-icon.png',
   '/favicon-32x32.png',
-  '/favicon-16x16.png'
+  '/favicon-16x16.png',
+  // iOS PWA startup splash images — served as apple-touch-startup-image
+  // Pre-caching ensures they're available on cold start without network delay
+  '/icons/splash-iphone16promax.png',
+  '/icons/splash-iphone16pro.png',
+  '/icons/splash-iphone14plus.png',
+  '/icons/splash-iphone14.png',
+  '/icons/splash-iphonese.png',
+  '/icons/splash-iphone13mini.png',
+  '/icons/splash-ipadpro129.png',
+  '/icons/splash-ipadpro11.png',
+  '/icons/splash-ipadair.png',
+  '/icons/splash-ipadmini.png',
+  '/icons/splash-ipad102.png',
 ];
+
 
 // ─── Cold Start Grace Period ──────────────────────────────────────────────────
 // On iOS/Android cold start, the OS network stack can take 400–1500ms to

@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "black",
     title: "Shiftly",
   },
   icons: {
@@ -51,7 +51,19 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning style={{ backgroundColor: "#0f172a" }}>
 
       <head>
-        <link rel="preload" href="/icons/icon-192x192.png" as="image" />
+        {/* iOS PWA startup splash images — prevent black frame on cold launch */}
+        <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash-iphone16promax.png" />
+        <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash-iphone16pro.png" />
+        <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash-iphone14plus.png" />
+        <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash-iphone14.png" />
+        <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash-iphonese.png" />
+        <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash-iphone13mini.png" />
+        <link rel="apple-touch-startup-image" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash-ipadpro129.png" />
+        <link rel="apple-touch-startup-image" media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash-ipadpro11.png" />
+        <link rel="apple-touch-startup-image" media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash-ipadair.png" />
+        <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash-ipadmini.png" />
+        <link rel="apple-touch-startup-image" media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash-ipad102.png" />
+        <link rel="preload" href="/icons/apple-touch-icon.png" as="image" />
         <style>{`
           html, body {
             background-color: #0f172a !important;
@@ -177,10 +189,10 @@ export default function RootLayout({
           }
           .shiftly-progress-bar {
             height: 100%;
-            width: 100%;
+            width: 8%;
             background: linear-gradient(to right, #06b6d4, #3b82f6, #6366f1);
             border-radius: 9999px;
-            animation: shiftly-pulse 1.5s ease-in-out infinite;
+            transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
           }
           @keyframes shiftly-spin {
             from { transform: rotate(0deg); }
@@ -258,7 +270,7 @@ export default function RootLayout({
                 <span id="shiftly-status-text">Launching...</span>
               </div>
               <div className="shiftly-progress-bg">
-                <div className="shiftly-progress-bar"></div>
+                <div id="shiftly-progress-bar" className="shiftly-progress-bar"></div>
               </div>
             </div>
             <div id="shiftly-retry-container" style={{ display: "none", marginTop: "1.25rem" }}>
